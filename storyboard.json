@@ -1,0 +1,151 @@
+{
+  "title": "Jack in the Yard",
+  "language": "am",
+  "audience": "Family, friends and a general audience on short-video platforms; Amharic speakers first, with English subtitles for everyone else.",
+  "intent": "Capture the quiet joy of a daily homecoming ritual between a dog and his owner, so viewers feel the warmth of being waited for.",
+  "style_block": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos",
+  "characters": [
+    {
+      "id": "jack",
+      "name": "Jack",
+      "description": "a five-year-old Swiss Shepherd mix dog with a thick, mostly white coat with a faint cream tint, upright ears, dark eyes and a black nose, medium-large build, wearing a plain collar attached to a light metal chain",
+      "reference_seed": 1047
+    },
+    {
+      "id": "me",
+      "name": "Narrator",
+      "description": "an adult in plain work clothes, a light button-up shirt and dark trousers, with a shoulder bag, seen only from behind or as hands, face never visible",
+      "reference_seed": 2210
+    },
+    {
+      "id": "dad",
+      "name": "Dad",
+      "description": "an Ethiopian man in his late fifties with short greying hair and a kind face, wearing a work shirt with rolled-up sleeves, holding a soapy sponge",
+      "reference_seed": 3381
+    }
+  ],
+  "music": {
+    "caption": "gentle, warm acoustic instrumental with plucked krar-like strings and soft piano, unhurried and tender, evening calm, a small lift of joy in the middle, then settling quietly",
+    "bpm": 72,
+    "key": "D major",
+    "duration_s": 78
+  },
+  "shots": [
+    {
+      "id": "s01",
+      "reason": "Establish the place, the time of day and Jack's waiting spot.",
+      "characters_in_shot": ["jack"],
+      "duration_s": 9,
+      "image_prompt": "Wide shot of a modest concrete-paved family yard in Addis Ababa in the late afternoon, enclosed by a concrete-block wall with a tall painted metal gate in the distance. In the centre of the frame the dog lies beside a small wooden dog shelter in the left concrete corner, looking towards the gate. Long shadows stretch across the concrete.",
+      "motion_prompt": "Very slow push in towards the dog. The dog's ears twitch slightly and his chest rises and falls with calm breathing. Leaves sway gently in a light breeze.",
+      "camera": "wide, eye level, slow push in",
+      "seed": 50101,
+      "narration": "ሁልጊዜ በየምሽቱ፣ በአዲስ አበባ ግቢያችን ውስጥ፣ ጃክ ይጠብቀኛል። የአምስት ዓመቱ የስዊስ ሼፐርድ ቅይጥ ውሻችን፣ በግራ በኩል ካለው መጠለያው አጠገብ ይቀመጣል።",
+      "narration_en": "Every single evening, in our yard in Addis Ababa, Jack waits for me. Our five-year-old Swiss Shepherd mix sits by his shelter in the left corner.",
+      "music_cue": "Soft solo plucked strings enter, sparse and calm."
+    },
+    {
+      "id": "s02",
+      "reason": "Show Jack's small world: his food plate, water jug and the chewed slipper that tells his secret.",
+      "duration_s": 8,
+      "image_prompt": "Close-up on a concrete floor: a dented round metal food plate, a medium plastic water jug, and a single faded dark-blue left-foot rubber clog slipper covered in teeth marks, arranged together in the centre of the frame. Warm light grazes the chewed edges of the slipper.",
+      "motion_prompt": "Slow gentle pan from the food plate to the slipper, ending centred on the slipper. A faint shimmer of light on the water in the jug.",
+      "camera": "close-up, high angle, slow pan right",
+      "seed": 50202,
+      "narration": "ከጎኑ የብረት ምግብ ሳህኑ፣ መካከለኛ የውሃ ጀሪካኑ፣ እና የሚወደው የግራ እግር ክሮክስ ጫማ አሉ። ጫማው በጥርሱ ምልክቶች ተሞልቷል።",
+      "narration_en": "Beside him are his metal food plate, his medium water jug, and his favourite left-foot Croc slipper. The slipper is covered in his teeth marks.",
+      "music_cue": "Strings continue; a single soft piano note joins."
+    },
+    {
+      "id": "s03",
+      "reason": "A touch of humour and character: the guard dog who chews slippers instead of guarding.",
+      "characters_in_shot": ["jack"],
+      "duration_s": 8,
+      "image_prompt": "Medium shot of the dog lying on the concrete by his shelter, holding a faded dark-blue rubber clog slipper between his front paws and gently chewing its edge, eyes half closed and contented, centred in the frame.",
+      "motion_prompt": "The dog chews slowly and gently on the slipper, his jaw moving softly. Very slight slow drift of the camera to the left.",
+      "camera": "medium, low angle at the dog's eye level, slow drift left",
+      "seed": 50303,
+      "narration": "ሁሉም ሲተኛ፣ ቤቱን ከመጠበቅ ይልቅ፣ ሌሊቱን ሙሉ ያንን ጫማ ሲያኝክ ያድራል። ጥርሶቹ በጫማው ላይ ታሪኩን ጽፈዋል።",
+      "narration_en": "While everyone sleeps, instead of guarding the house, he spends the night chewing that slipper. His teeth have written the story on it.",
+      "music_cue": "Playful light pluck pattern, still quiet."
+    },
+    {
+      "id": "s04",
+      "reason": "The turning point: the owner arrives home through the main gate.",
+      "characters_in_shot": ["me"],
+      "duration_s": 8,
+      "image_prompt": "Wide shot from inside the yard looking towards a tall painted metal gate in a concrete-block wall, the gate partly open. In the centre of the frame a person seen from behind steps through the gate into the yard, carrying a shoulder bag, warm low sunlight pouring in around them.",
+      "motion_prompt": "The gate swings slowly open and the person walks a few slow steps into the yard. Camera holds still, then eases very slightly forward.",
+      "camera": "wide, eye level, static then slight push in",
+      "seed": 50404,
+      "narration": "ከሥራ ስመለስ፣ ዋናው በር ጠቅ ብሎ ይከፈታል። ፀሐይዋ እየጠለቀች ነው። ቦርሳዬን ይዤ ወደ ግቢው እገባለሁ።",
+      "narration_en": "When I come home from work, the main gate clicks open. The sun is going down. I step into the yard with my bag.",
+      "music_cue": "Music pauses for a beat on the gate click, then resumes with gentle anticipation."
+    },
+    {
+      "id": "s05",
+      "reason": "Jack senses the owner before seeing them; the bond starts with scent.",
+      "characters_in_shot": ["jack"],
+      "duration_s": 8,
+      "image_prompt": "Close-up of the dog's face in profile, centred, nose lifted into the air and nostrils flared as he catches a scent, ears standing tall, eyes bright and alert, warm sunlight on his white fur.",
+      "motion_prompt": "The dog lifts his nose slowly and sniffs the air, ears pricking up. Fur stirs softly in the breeze. Camera stays still.",
+      "camera": "close-up, eye level, static",
+      "seed": 50505,
+      "narration": "በዚያው ቅጽበት፣ ጃክ ገና ከሩቅ ጠረኔን ይይዛል። አፍንጫው ወደ ላይ ይነሳል፣ ጆሮዎቹም ይቆማሉ። ገና ሳያየኝ ያውቀኛል።",
+      "narration_en": "In that instant, Jack catches my scent from far away. His nose lifts and his ears stand up. He knows me before he even sees me.",
+      "music_cue": "Piano rises softly, building warmth."
+    },
+    {
+      "id": "s06",
+      "reason": "Show Jack's eagerness physically: breath, whines, chain and tail.",
+      "characters_in_shot": ["jack"],
+      "duration_s": 8,
+      "image_prompt": "Medium shot of the dog standing on the concrete, leaning forward eagerly at the end of his light metal chain, mouth open and panting, tail raised, the chain lying across the concrete, centred in the frame.",
+      "motion_prompt": "The dog shifts his weight eagerly from paw to paw, panting, tail wagging steadily, the chain sliding slightly on the concrete. Slow gentle tilt down to the chain and back up.",
+      "camera": "medium, low angle, slow tilt down and up",
+      "seed": 50606,
+      "narration": "በከባድ ትንፋሽ፣ በጉጉት ቀስ ብሎ እያለቀሰ፣ ወደ እኔ ይጎተታል። ሰንሰለቱ በሲሚንቶው ላይ ይንኳኳል፤ ጅራቱ ያለማቋረጥ ይወዛወዛል።",
+      "narration_en": "Breathing heavily, whining softly with eagerness, he strains towards me. His chain clinks on the concrete; his tail never stops wagging.",
+      "music_cue": "Gentle rhythmic pulse joins under the strings."
+    },
+    {
+      "id": "s07",
+      "reason": "The call and response: one word, and Jack comes running.",
+      "characters_in_shot": ["jack", "me"],
+      "duration_s": 9,
+      "image_prompt": "Medium shot from behind the person, who crouches down on the concrete with one arm reaching out. The dog bounds joyfully towards them, centred in the frame, ears back, mouth open in a happy expression.",
+      "motion_prompt": "The dog trots happily forward towards the crouching person, tail wagging. The person's arm extends slowly. Camera holds steady with a very slight slow push in.",
+      "camera": "medium, over-the-shoulder from behind, slight push in",
+      "seed": 50707,
+      "narration": "ወደ እሱ እሄዳለሁ፣ እና እጠራዋለሁ፦ «ና»። በዚያ አንድ ቃል፣ ጃክ በደስታ እየዘለለ ወደ እኔ ይመጣል።",
+      "narration_en": "I walk over to him and call: “Come.” At that one word, Jack bounds towards me, full of joy.",
+      "music_cue": "The emotional peak: strings and piano together, fuller but still gentle."
+    },
+    {
+      "id": "s08",
+      "reason": "The reward of the ritual: touch, warmth and smell, shown in intimate detail.",
+      "characters_in_shot": ["jack", "me"],
+      "duration_s": 9,
+      "image_prompt": "Close-up of two hands stroking the dog's head and nose, the dog's eyes softly closed in contentment, sunlight glowing through the edges of his white fur, centred in the frame.",
+      "motion_prompt": "Hands slowly stroke from the dog's forehead down over his nose. The dog leans gently into the touch. Camera very slowly pushes in.",
+      "camera": "close-up, eye level, very slow push in",
+      "seed": 50808,
+      "narration": "ራሱንና አፍንጫውን እዳብሰዋለሁ። ዓይኖቹን ጨፍኖ ይደሰታል። ፀጉሩ በፀሐይ የደረቀ፣ ንጹሕና ሞቅ ያለ ሽታ አለው። ይህ የየምሽቱ ስጦታዬ ነው።",
+      "narration_en": "I stroke his head and nose. He closes his eyes, content. His sun-dried fur smells clean and warm. This is my gift, every evening.",
+      "music_cue": "Music softens; piano carries a tender melody."
+    },
+    {
+      "id": "s09",
+      "reason": "Widen out to the family: Dad witnessing the daily reunion gives it a home and a memory.",
+      "characters_in_shot": ["jack", "me", "dad"],
+      "duration_s": 8,
+      "image_prompt": "Wide shot of the yard. In the centre foreground the person crouches with the dog leaning against them. In the background a man stands beside a white 1990s Toyota Corolla four-door saloon with no badges, a soapy sponge in his hand, pausing from washing the car and smiling quietly as he watches them. Water glistens on the car and the concrete.",
+      "motion_prompt": "Slow gentle pull back revealing the whole yard. The man in the background lowers the sponge and smiles. The dog's tail wags softly. Light shimmers on the wet car.",
+      "camera": "wide, eye level, slow pull back",
+      "seed": 50909,
+      "narration": "በአቅራቢያችን፣ አባቴ የ1996 ቶዮታ ኮሮላችንን ማጠቡን ለአፍታ አቁሞ፣ የየዕለቱን መገናኘታችንን ይመለከታል። በምሽቱ ወርቃማ ብርሃን፣ በጸጥታ ፈገግ ይላል።",
+      "narration_en": "Nearby, my dad pauses from washing our 1996 Toyota Corolla to watch our daily reunion. In the golden evening light, he smiles quietly.",
+      "music_cue": "Music resolves gently and fades through the end card."
+    }
+  ]
+}
