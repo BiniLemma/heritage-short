@@ -1,0 +1,182 @@
+# FAILURES.md — Jack in the Yard
+
+Every failure hit while building the pipeline, in the order it happened. Each entry has three parts: **what broke**, **what I tried**, and **what fixed it**. Evidence (error messages, latencies) is in `runs.jsonl`.
+
+Status: **Fixed**, **Partly fixed** (worked around, something still to check) or **Open** (needs a decision).
+
+| # | Failure | Status |
+|---|---|---|
+| 1 | [Model names logged as `***`](#1-model-names-logged-as-) | Fixed |
+| 2 | [Gemini TTS rejected the speech settings (400)](#2-gemini-tts-rejected-the-speech-settings-400) | Fixed |
+| 3 | [Cloudflare FLUX ignores or rejects seeds](#3-cloudflare-flux-ignores-or-rejects-seeds) | Open |
+| 4 | [Hidden SDK retries made a call take 134 s](#4-hidden-sdk-retries-made-a-call-take-134-s) | Fixed |
+| 5 | [Gemini text overloaded across models](#5-gemini-text-overloaded-across-models) | Fixed |
+| 6 | [Retired models still listed](#6-retired-models-still-listed) | Fixed |
+| 7 | [Narration longer than the film](#7-narration-longer-than-the-film) | Partly fixed |
+| 8 | [TTS daily quota used up](#8-tts-daily-quota-used-up) | Fixed |
+| 9 | [Google's TTS quota count does not match its stated limit](#9-googles-tts-quota-count-does-not-match-its-stated-limit) | Open (handled) |
+| 10 | [Minor tooling failures](#10-minor-tooling-failures) | Fixed |
+
+---
+
+## 1. Model names logged as `***`
+
+*25 Nov 2026 · `pipeline/common.py`*
+
+**What broke:** `redact()` treated every value in `.env` as a secret. `.env` also holds the model names (`GEMINI_TEXT_MODEL` etc.), so every `model` field in `runs.jsonl` would have been written as `***`, making the log useless for `COSTS.md` and `EXPERIMENTS.md`. Caught while writing the smoke test, before any real call was logged.
+
+**What I tried:** Listed the `.env` variable names (not values) to see what else lives there.
+
+**What fixed it:** Only variables whose *names* look secret (`KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`, `ACCOUNT_ID`, …) are redacted. Model names are now logged as-is; a check of `runs.jsonl` found no secret values in it.
+
+---
+
+## 2. Gemini TTS rejected the speech settings (400)
+
+*25 Nov 2026 · `pipeline/smoke_test.py`*
+
+**What broke:** The TTS call failed with `400 INVALID_ARGUMENT: Unknown name "speechConfig" at 'generation_config'`.
+
+**What I tried:**
+1. Checked the installed SDK (`google-genai` 3.6.1): `speech_config` on `GenerateContentConfig` is correct, so the code was not the problem.
+2. Looked up the model: `models.get("gemini-3.8-flash-tts")` returned `404 … for api version v1`.
+3. Compared model lists: the TTS models (`gemini-3.8-flash-tts`, `gemini-3.1-flash-tts-preview`, …) appear **only** on API version `v1beta`. The SDK defaults to `v1`, where the text model's endpoint does not know about speech settings.
+
+**What fixed it:** TTS uses a client created with `api_version="v1beta"` (`common.gemini_client(api_version="v1beta")`). The next run produced 3.7 s of Amharic audio.
+
+---
+
+## 3. Cloudflare FLUX ignores or rejects seeds
+
+*25 Nov 2026 · `pipeline/smoke_test.py`*
+
+**What broke:** `@cf/black-forest-labs/flux-1-schnell` returned `400: Additional or unevaluated properties '/seed' at '/' not allowed`. The storyboard gives every shot a seed so keyframes can be regenerated exactly; without one, they can't.
+
+**What I tried:**
+1. Fetched the model's input schema from Cloudflare: it accepts only `prompt` and `steps` (max 8).
+2. Listed every text-to-image model on the account and checked each schema for `seed`: only `@cf/leonardo/phoenix-1.0` and `@cf/leonardo/lucid-origin` declare one.
+3. Tested `@cf/black-forest-labs/flux-2-klein-4b` (multipart form) with `seed=42` twice and `seed=43` once. It accepts the seed but does not honour it: mean pixel difference was **56.1/255** between the two seed-42 images versus **76.2/255** between seeds 42 and 43, so the same seed does not give the same image.
+
+**What fixed it:** Not fixed. The smoke test sends no seed and logs `seed: null`. **Decision needed:**
+- **Keep FLUX** (Apache 2.0, as in `ETHICS.md`) and rely on the cache: each keyframe is generated once and reused; the storyboard seed becomes a label only.
+- **Switch to a Leonardo model** that honours seeds, after checking its licence and updating `ETHICS.md`, since it is not Apache 2.0.
+
+---
+
+## 4. Hidden SDK retries made a call take 134 s
+
+*25 Nov 2026 · `pipeline/smoke_test.py`, `pipeline/common.py`*
+
+**What broke:** The first text call took 134 s but `runs.jsonl` showed one attempt with no error, so the log was hiding what happened.
+
+**What I tried:** A later traceback showed `tenacity` inside `google/genai/_api_client.py`: the SDK retries failed requests itself, **5 times by default**, silently. Found `HttpRetryOptions(attempts=…)` in the SDK types.
+
+**What fixed it:** All Gemini clients are created through `common.gemini_client()`, which sets `retry_options=HttpRetryOptions(attempts=1)`. Retrying is now done only by `common.retry()`, and `common.logged_call()` writes one `runs.jsonl` line per attempt, failed or not. (The single-attempt calls were still slow; that was #5.)
+
+---
+
+## 5. Gemini text overloaded across models
+
+*25 Nov 2026 · `pipeline/common.py`, `pipeline/smoke_test.py`*
+
+**What broke:** `gemini-3.8-flash` returned `503 UNAVAILABLE: This model is currently experiencing high demand` on most attempts, and when it did answer, a one-word reply took 87–132 s.
+
+**What I tried:**
+1. Retrying 3 times with backoff: all 3 attempts got 503.
+2. Lower thinking (`thinking_level="low"`): still 503, so the delay was the server, not the model thinking.
+3. Other models (logged as stage `latency_probe`):
+
+   | Model | Result |
+   |---|---|
+   | `gemini-3.8-flash` | 503, or 87–134 s |
+   | `gemini-3.7-flash` | 504 `DEADLINE_EXCEEDED` after 88 s |
+   | `gemini-3.5-flash` | 1.6 s and 2.0 s at first; an hour later 77 s (503), 504 at 30 s, then **476 s** for "OK" |
+   | `gemini-3.5-flash-lite` | 4.9 s |
+   | `gemini-2.5-flash`, `gemini-2.5-flash-lite` | 404 (see #6) |
+
+4. A 90 s timeout: the slow call finished at 87 s, just under it, so it did not help.
+5. A 30 s timeout: comes back from the server as `504 DEADLINE_EXCEEDED` (the SDK sends it as a server deadline). Compared with and without it on `gemini-3.5-flash`: the timeout was not the cause; the service was slow either way.
+
+**What fixed it:** No code can make Google answer faster, so the pipeline now gives up quickly and moves on:
+- **Timeouts:** 60 s for pipeline text calls (`common.TEXT_TIMEOUT_S`), 30 s for the smoke test's one-word reply.
+- **Fallback chain:** `common.with_fallback()` tries `GEMINI_TEXT_MODEL` and then `GEMINI_TEXT_FALLBACK_MODELS` (default `gemini-3.5-flash,gemini-3.5-flash-lite`). A timeout moves straight to the next model; a 503 gets the normal retries first. The model that actually answered is the one logged.
+- Result: the smoke test passed through the chain (`3.8-flash` → `3.5-flash` → `3.5-flash-lite`, 59 s).
+
+**Still to watch:** Lite writes less well (this matters for Amharic narration). If a storyboard comes from the lite model, check it more carefully, or rerun when the main model is less busy. `runs.jsonl` shows which model wrote it.
+
+---
+
+## 6. Retired models still listed
+
+*25 Nov 2026 · `pipeline/common.py`*
+
+**What broke:** `gemini-2.5-flash` and `gemini-2.5-flash-lite` appear in `models.list()` but every call returns `404 NOT_FOUND`. A retired model in the fallback list would have stopped the chain, because a 404 is not a temporary error.
+
+**What I tried:** Probed each candidate fallback with one short call before adding it.
+
+**What fixed it:** The 2.5 models are not in the fallback list, and `with_fallback()` now treats a 404 as "this model is unavailable, try the next one".
+
+---
+
+## 7. Narration longer than the film
+
+*25 Nov 2026 · `storyboard.json`*
+
+**What broke:** The storyboard assumed about 2 Amharic words per second. Generating every narration line with the real voice (`gemini-3.8-flash-tts`, voice `Kore`) measured about **1.67 words/s**: **90.4 s of speech for 75 s of shots**, with 7 of 9 lines longer than their shot. Worst was s09, 14.1 s in an 8 s shot, because "1996" is read aloud as four long Amharic words.
+
+**What I tried:** Measured each line separately against its shot length instead of estimating from one sample.
+
+**What fixed it:**
+- Shots lengthened to 80 s total (the top of the 70–80 s range); music to 83 s to cover the end card.
+- Narration cut from 151 to 106 Amharic words, removing invented lines first, then the spoken year.
+- Target: each line about 1 s shorter than its shot, for breathing room.
+- Re-measured: s01 7.6 s of 9 s, s02 8.3 s of 9 s (tight), s07 7.8 s of 9 s (unchanged).
+
+**Still to do:** The other 6 changed lines were not re-measured because the TTS quota ran out (#8); they are estimated at 5–7.5 s each. 106 words is below the original 150–180-word brief: at this voice's pace, 150 words cannot fit in 80 s.
+
+---
+
+## 8. TTS daily quota used up
+
+*25 Nov 2026 · `pipeline/common.py`, `pipeline/smoke_test.py`*
+
+**What broke:** While re-measuring narration, TTS returned `429 RESOURCE_EXHAUSTED … limit: 10 … Generate content requests per day limit exceeded on Free Tier … retry in 9h16m`, and the per-minute limit (3/min) as well. Three problems:
+- `retry()` retried the daily-quota error, which cannot succeed until the reset, wasting attempts.
+- It did not wait the 23 s the server asked for on the per-minute limit.
+- Those failed attempts were not written to `runs.jsonl`, because the measuring script did not log failures.
+
+**What I tried:** Read the 429 bodies: they name the quota (`…PerDay…` or `…PerMinute…`), the limit, and a `retryDelay`. The reset time (9h16m after 22:38 UTC is 07:54 UTC) matches **midnight Pacific time**.
+
+**What fixed it:**
+- `is_transient()` no longer retries a per-day 429, or any 429 asking for more than 60 s. A per-minute 429 is retried after the wait the server asks for (tested: it waited 23 s, then succeeded).
+- Quota errors are shortened to one readable line, e.g. `QuotaExceeded: free-tier limit of 10 requests per day reached for gemini-3.8-flash-tts; retry in 9.3h`.
+- `common.calls_today(model)` counts successful calls in `runs.jsonl` since midnight Pacific. The smoke test skips TTS when today's count reaches `GEMINI_TTS_DAILY_LIMIT` (default 10), and `--skip-tts` saves quota on purpose.
+- All pipeline calls go through `common.logged_call()`, which logs every failed attempt.
+- Added `tzdata` to `requirements.txt`: Windows Python has no built-in time-zone data, so Pacific time could not be worked out without it.
+
+**Planning rule:** about 10 TTS requests a day, and a full narration pass is 9. Generate narration once and let the cache reuse it; don't re-run TTS for unchanged lines.
+
+---
+
+## 9. Google's TTS quota count does not match its stated limit
+
+*25 Nov 2026*
+
+**What broke:** Google says the limit is 10 TTS requests per day, but `runs.jsonl` records **14 successful** TTS calls in the same Pacific day. In one run TTS was refused twice for the daily quota and then accepted on the third attempt, seconds later.
+
+**What I tried:** Checked the timestamps against the midnight-Pacific reset: all 14 fall in the same quota day, so a reset does not explain it.
+
+**What fixed it:** Not explained; Google's counting looks loose or delayed. Handled conservatively: the pipeline plans for 10 per day, and the smoke test stops asking once `runs.jsonl` shows 10. Don't rely on the extra requests.
+
+---
+
+## 10. Minor tooling failures
+
+*25 Nov 2026*
+
+| What broke | What I tried | What fixed it |
+|---|---|---|
+| First validator test run: `FileNotFoundError` writing test files | Checked the path | The scratch folder did not exist yet; created it first. |
+| `validate.py` printed the whole shots array in its "too short" error | — | Custom messages for `minItems`/`maxItems`: `has 7 items, needs at least 8`. |
+| A shell `sed` command to shorten paths in test output failed (`unterminated 's' command`) | — | Backslashes in Windows paths broke the pattern; ran the tests from the scratch folder instead. |
+| A model-list probe failed: `RuntimeError: Cannot send a request, as the client has been closed` | Read the traceback | The temporary `genai.Client` was garbage-collected while its result was still being read; kept a reference to the client. |

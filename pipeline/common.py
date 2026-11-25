@@ -45,7 +45,7 @@ T = TypeVar("T")
 
 # --------------------------------------------------------------------------- secrets
 
-_SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.IGNORECASE)
+_SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|ACCOUNT_ID)", re.IGNORECASE)
 _MIN_SECRET_LEN = 6  # shorter values would redact ordinary words
 
 
@@ -58,9 +58,12 @@ def get_secret(name: str) -> str:
 
 
 def _secret_values() -> set[str]:
-    """Every value that must never appear in output: all of .env, plus secret-looking env vars."""
-    values = {v for v in dotenv_values(ENV_FILE).values() if v} if ENV_FILE.exists() else set()
-    values |= {v for k, v in os.environ.items() if _SECRET_NAME.search(k) and v}
+    """Values that must never appear in output: every secret-named variable in .env or the environment.
+
+    Only names matching _SECRET_NAME count, so settings such as GEMINI_TEXT_MODEL are logged as-is.
+    """
+    env_file = dotenv_values(ENV_FILE) if ENV_FILE.exists() else {}
+    values = {v for k, v in {**env_file, **os.environ}.items() if v and _SECRET_NAME.search(k)}
     return {v for v in values if len(v) >= _MIN_SECRET_LEN}
 
 
@@ -85,8 +88,15 @@ def redact(value: Any) -> Any:
 def _describe_error(error: BaseException | str | None) -> str | None:
     if error is None:
         return None
+    if isinstance(error, Exception) and (quota := _short_quota_message(error)):
+        return redact(quota)
     text = f"{type(error).__name__}: {error}" if isinstance(error, BaseException) else str(error)
     return redact(text)
+
+
+def describe_error(error: BaseException | str | None) -> str | None:
+    """One redacted line for an error; quota errors are shortened to the useful part."""
+    return _describe_error(error)
 
 
 # --------------------------------------------------------------------------- run log
@@ -192,22 +202,28 @@ def write_output(stage: str, shot_id: str, key: str, ext: str, data: bytes) -> P
 
 # --------------------------------------------------------------------------- retry
 
+MAX_RETRY_WAIT_S = 60.0  # a server asking us to wait longer than this is not worth waiting for
+
+
 def retry(
     fn: Callable[[], T],
     *,
     attempts: int = 3,
     base_delay_s: float = 2.0,
-    max_delay_s: float = 30.0,
-    should_retry: Callable[[Exception], bool] = lambda e: True,
+    max_delay_s: float = MAX_RETRY_WAIT_S,
+    should_retry: Callable[[Exception], bool] | None = None,
     on_error: Callable[[int, Exception], None] | None = None,
     what: str = "call",
 ) -> T:
     """Call fn() up to `attempts` times with exponential backoff and jitter (2s, 4s, ...).
 
-    should_retry: return False for errors that will not fix themselves (bad request,
-    invalid key) to fail immediately. on_error(attempt, exc) runs after every failure,
-    e.g. to log the failed attempt with log_call. The last exception is re-raised.
+    should_retry: defaults to is_transient (server errors, short rate limits, network);
+    bad requests, bad keys and exhausted daily quotas fail immediately. When the server
+    says how long to wait (429 retryDelay), that wait is used if it is longer than the
+    backoff. on_error(attempt, exc) runs after every failure, e.g. to log the attempt.
+    The last exception is re-raised.
     """
+    should_retry = should_retry or is_transient
     for attempt in range(1, attempts + 1):
         try:
             return fn()
@@ -216,7 +232,8 @@ def retry(
                 on_error(attempt, e)
             if attempt == attempts or not should_retry(e):
                 raise
-            delay = min(max_delay_s, base_delay_s * 2 ** (attempt - 1)) * random.uniform(0.8, 1.2)
+            delay = base_delay_s * 2 ** (attempt - 1) * random.uniform(0.8, 1.2)
+            delay = min(max_delay_s, max(delay, retry_after_s(e) or 0))
             print(
                 f"[retry] {what} failed (attempt {attempt}/{attempts}): {_describe_error(e)}; "
                 f"retrying in {delay:.1f}s",
@@ -224,3 +241,182 @@ def retry(
             )
             time.sleep(delay)
     raise AssertionError("unreachable")
+
+
+# --------------------------------------------------------------------------- API errors and quotas
+
+class HTTPStatusError(RuntimeError):
+    """A non-200 response from a plain HTTP API (e.g. Cloudflare)."""
+
+    def __init__(self, status: int, body: str):
+        super().__init__(f"HTTP {status}: {body[:300]}")
+        self.status = status
+
+
+def _status(e: Exception) -> int | None:
+    code = getattr(e, "code", None) or getattr(e, "status", None)
+    return code if isinstance(code, int) else None
+
+
+def retry_after_s(e: Exception) -> float | None:
+    """The wait the server asked for (Gemini's RetryInfo retryDelay), in seconds."""
+    m = re.search(r"retryDelay['\"]?\s*:\s*['\"](\d+(?:\.\d+)?)s", str(e))
+    return float(m.group(1)) if m else None
+
+
+def is_daily_quota(e: Exception) -> bool:
+    """A 429 for a per-day limit: retrying before the reset cannot work."""
+    return _status(e) == 429 and "PerDay" in str(e)
+
+
+def is_timeout(e: Exception) -> bool:
+    return _status(e) == 504 or any("Timeout" in c.__name__ for c in type(e).__mro__)
+
+
+def is_transient(e: Exception) -> bool:
+    """Worth retrying: server errors, short rate limits, timeouts and network failures."""
+    status = _status(e)
+    if status == 429:
+        wait = retry_after_s(e)
+        return not is_daily_quota(e) and (wait is None or wait <= MAX_RETRY_WAIT_S)
+    if status is not None:
+        return status >= 500
+    if is_timeout(e):
+        return True
+    import requests  # local: keep common importable without the HTTP stack loaded
+
+    return isinstance(e, (requests.ConnectionError, requests.Timeout))
+
+
+def _short_quota_message(e: Exception) -> str | None:
+    if _status(e) != 429:
+        return None
+    text = str(e)
+    limit = re.search(r"limit: (\d+)", text)
+    model = re.search(r"model: ([\w.\-]+)", text)
+    per = "day" if is_daily_quota(e) else ("minute" if "PerMinute" in text else "period")
+    wait = retry_after_s(e)
+    when = f"; retry in {wait / 3600:.1f}h" if wait and wait >= 3600 else (f"; retry in {wait:.0f}s" if wait else "")
+    return (
+        f"QuotaExceeded: free-tier limit of {limit.group(1) if limit else '?'} requests per {per}"
+        f" reached for {model.group(1) if model else 'this model'}{when}"
+    )
+
+
+QUOTA_TZ = "America/Los_Angeles"  # Gemini daily quotas reset at midnight Pacific time
+
+
+def calls_today(model: str) -> int:
+    """Successful calls to `model` logged in runs.jsonl since the last daily quota reset.
+
+    An estimate: calls made outside this repository (other scripts, AI Studio) are not
+    seen, and Google's own count has been observed to differ by a request or two.
+    """
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo(QUOTA_TZ)
+    reset = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    if not RUNS_LOG.exists():
+        return 0
+    count = 0
+    with RUNS_LOG.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                r = json.loads(line)
+                if r.get("model") == model and r.get("status") == "ok" and datetime.fromisoformat(r["timestamp"]) >= reset:
+                    count += 1
+            except (ValueError, KeyError, TypeError):
+                continue
+    return count
+
+
+# --------------------------------------------------------------------------- logged calls and fallback
+
+def logged_call(
+    stage: str,
+    shot_id: str | None,
+    model: str,
+    params: dict,
+    seed: int | None,
+    fn: Callable[[], T],
+    *,
+    attempts: int = 3,
+    should_retry: Callable[[Exception], bool] | None = None,
+    cost_usd: float = 0.0,
+) -> T:
+    """Run fn() with retries and write one runs.jsonl line per attempt (failed or successful)."""
+    started = [time.perf_counter()]
+
+    def attempt() -> T:
+        started[0] = time.perf_counter()
+        return fn()
+
+    def log_failure(n: int, e: Exception) -> None:
+        log_call(stage, shot_id, model, {**params, "attempt": n}, seed,
+                 time.perf_counter() - started[0], status="error", error=e)
+
+    result = retry(attempt, attempts=attempts, should_retry=should_retry, on_error=log_failure,
+                   what=f"{stage} {shot_id or ''} {model}".strip())
+    log_call(stage, shot_id, model, params, seed, time.perf_counter() - started[0], cost_usd=cost_usd)
+    return result
+
+
+def with_fallback(
+    models: list[str],
+    fn: Callable[[str], T],
+    *,
+    stage: str,
+    shot_id: str | None,
+    params: dict,
+    seed: int | None = None,
+) -> tuple[str, T]:
+    """Try fn(model) for each model in order; move on when a model stays overloaded.
+
+    Each model gets the normal retries, except that a timeout moves straight to the next
+    model (waiting again rarely helps). A model that is overloaded, out of daily quota or
+    not found (404, e.g. retired) is skipped. Other errors (bad request, bad key) stop
+    immediately, since another model would fail the same way. Returns (model_used, result).
+    """
+    for i, model in enumerate(models):
+        has_next = i < len(models) - 1
+        retryable = (lambda e: is_transient(e) and not is_timeout(e)) if has_next else is_transient
+        try:
+            return model, logged_call(stage, shot_id, model, params, seed, lambda: fn(model), should_retry=retryable)
+        except Exception as e:
+            unavailable = is_transient(e) or is_daily_quota(e) or _status(e) == 404
+            if not (has_next and unavailable):
+                raise
+            print(f"[fallback] {model} unavailable ({_describe_error(e)}); trying {models[i + 1]}", file=sys.stderr)
+    raise AssertionError("unreachable")
+
+
+def text_models() -> list[str]:
+    """GEMINI_TEXT_MODEL first, then GEMINI_TEXT_FALLBACK_MODELS (comma-separated), no duplicates."""
+    primary = get_secret("GEMINI_TEXT_MODEL")
+    fallbacks = os.environ.get("GEMINI_TEXT_FALLBACK_MODELS", DEFAULT_TEXT_FALLBACKS)
+    models = [primary] + [m.strip() for m in fallbacks.split(",") if m.strip()]
+    return list(dict.fromkeys(models))
+
+
+# Measured 2026-11-25 (see FAILURES.md): 3.8-flash returned 503s or took 87-134s; 3.7-flash
+# timed out; 3.5-flash swung from 2s to 476s; 3.5-flash-lite answered in 4.9s. The 2.5 models
+# are listed but return 404. Lite is the last resort: lower quality for writing.
+DEFAULT_TEXT_FALLBACKS = "gemini-3.5-flash,gemini-3.5-flash-lite"
+TEXT_TIMEOUT_S = 60  # enough for a full storyboard from a healthy model; overloaded 3.8-flash
+                     # took 87-134s even for a one-word reply, so cut off and fall back
+
+
+def gemini_client(api_version: str | None = None, timeout_s: float | None = None):
+    """A Gemini client with the SDK's own silent retries off (5 by default), so every
+    attempt goes through retry()/logged_call() and is logged. TTS needs api_version="v1beta"."""
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(
+        api_key=get_secret("GEMINI_API_KEY"),
+        http_options=types.HttpOptions(
+            api_version=api_version,
+            timeout=int(timeout_s * 1000) if timeout_s else None,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
