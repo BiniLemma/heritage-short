@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "storyboard.schema.json",
+  "title": "Film storyboard",
+  "description": "A short film broken into shots. Every field the pipeline needs to generate images, motion, narration, subtitles and music.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "language",
+    "audience",
+    "intent",
+    "style_block",
+    "characters",
+    "music",
+    "shots"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Film title."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "description": "BCP 47 language code of the narration, e.g. \"am\" for Amharic."
+    },
+    "audience": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who the film is for."
+    },
+    "intent": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the film should make the audience feel or understand."
+    },
+    "style_block": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Text appended to every image prompt so all shots share one look. Plain words only; no living artist names."
+    },
+    "characters": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/character" }
+    },
+    "music": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["caption", "bpm", "key", "duration_s"],
+      "properties": {
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Text prompt describing the music."
+        },
+        "bpm": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 220
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-G](#|b)? (major|minor)$",
+          "description": "Musical key, e.g. \"D major\" or \"F# minor\"."
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 300
+        }
+      }
+    },
+    "shots": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/shot" }
+    }
+  },
+  "$defs": {
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Identifier safe to use in file names."
+    },
+    "character": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "description", "reference_seed"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Unique character id referenced by shots[].characters_in_shot, e.g. \"jack\"."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Visual description added to the prompt of every shot that lists this character."
+        },
+        "reference_seed": {
+          "$ref": "#/$defs/seed",
+          "description": "Seed for the character reference image, kept fixed for consistency."
+        }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "reason",
+        "duration_s",
+        "image_prompt",
+        "motion_prompt",
+        "camera",
+        "seed",
+        "narration",
+        "narration_en",
+        "music_cue"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Unique shot id, e.g. \"s01\"."
+        },
+        "characters_in_shot": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Optional. Ids from top-level characters; only these descriptions are added to this shot's image prompt. Omitted or empty means no character descriptions."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why this shot exists in the story."
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 15
+        },
+        "image_prompt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Keyframe prompt. style_block is appended by the pipeline, so do not repeat it here."
+        },
+        "motion_prompt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What moves in the shot, for image-to-video."
+        },
+        "camera": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Framing and camera movement, e.g. \"low angle, slow push in\"."
+        },
+        "seed": { "$ref": "#/$defs/seed" },
+        "narration": {
+          "type": "string",
+          "description": "Narration in the film's language (see top-level \"language\"). Empty string for a silent shot."
+        },
+        "narration_en": {
+          "type": "string",
+          "description": "English translation of narration, used for subtitles. Empty exactly when narration is empty."
+        },
+        "music_cue": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the music does during this shot, e.g. \"soft piano enters\"."
+        }
+      }
+    }
+  }
+}
