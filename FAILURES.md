@@ -16,6 +16,7 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 | 8 | [TTS daily quota used up](#8-tts-daily-quota-used-up) | Fixed |
 | 9 | [Google's TTS quota count does not match its stated limit](#9-googles-tts-quota-count-does-not-match-its-stated-limit) | Open (handled) |
 | 10 | [Minor tooling failures](#10-minor-tooling-failures) | Fixed |
+| 11 | [TTS daily quota ran out before narration was made](#11-tts-daily-quota-ran-out-before-narration-was-made) | Open (waiting for reset) |
 
 ---
 
@@ -180,3 +181,31 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 | `validate.py` printed the whole shots array in its "too short" error | — | Custom messages for `minItems`/`maxItems`: `has 7 items, needs at least 8`. |
 | A shell `sed` command to shorten paths in test output failed (`unterminated 's' command`) | — | Backslashes in Windows paths broke the pattern; ran the tests from the scratch folder instead. |
 | A model-list probe failed: `RuntimeError: Cannot send a request, as the client has been closed` | Read the traceback | The temporary `genai.Client` was garbage-collected while its result was still being read; kept a reference to the client. |
+
+---
+
+## 11. TTS daily quota ran out before narration was made
+
+*26 Nov 2026, 02:24 EAT (23:24 UTC on 25 Nov) · `pipeline/narration.py` · `gemini-3.8-flash-tts`*
+
+**What broke:**
+The first narration request (shot s01) was refused with a daily-quota error (HTTP 429 / `RESOURCE_EXHAUSTED`).
+Google's message said to retry in about 8.6 hours (midnight Pacific time = 11:00 EAT).
+No audio was produced. The refusal is logged in `runs.jsonl` (stage `narration`, shot `s01`, status `error`).
+
+**Why:**
+The free tier allows 10 TTS requests per day. Earlier that same quota day, `runs.jsonl` already recorded 14 successful TTS requests: 3 from smoke tests and 11 from measuring narration timing (#7). Google had accepted 4 more than its stated limit (#9), so the quota was well past used up. This is the same limit as #8, now hit by the real narration stage.
+
+**What I tried:**
+1. A normal run first: the script's own budget check (`GEMINI_TTS_DAILY_LIMIT`, default 10) saw 14/10 in `runs.jsonl` and made no requests.
+2. Raised the script's own safety limit for one run (`GEMINI_TTS_DAILY_LIMIT=30`), in case Google accepted extras again. This did not help, because the limit is Google's, not the script's.
+3. The script stopped after the first refusal instead of sending all 9 requests, so no extra quota was wasted. This behaviour was designed in (#8).
+
+**What fixed it:**
+Pending. Plan: wait for the quota reset at 11:00 EAT and regenerate all 9 lines in one run (9 of the 10 daily requests; run `smoke_test.py --skip-tts` that day so it uses none). If quota is still short, draft a rough cut with an open Amharic TTS model and replace it with Gemini TTS after the next reset. Update this entry with what actually happened.
+
+**What I learned:**
+- On free tiers, the binding limit for speech is requests per day, not cost.
+- Every test call spends the same quota as the real run, so smoke tests should use one short line only.
+- Caching matters: once the 9 lines exist, changing one line costs one request, not nine.
+- Next time: generate narration early in the day, and count remaining quota before a batch.
