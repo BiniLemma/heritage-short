@@ -6,6 +6,12 @@
 ## E: Owner appeared as a woman in s09: does an explicit gender in the character description fix it?
 **Hypothesis:** the model guessed the gender because the owner's description / s09 prompt didn't state it.
 **Change (try 1):** added "a young Ethiopian man…" to the owner character and "owner" to s09's characters_in_shot. Same seed (50909).
-**Result:** [man / still a woman]
-**Change (try 2):** started s09's image_prompt with "A young man…". Same seed.
-**Result:** […]
+**Result:** fixed on the first try. s09 now shows a young man. Everything else in the frame (dog, yard, light) stayed almost the same, because the seed was fixed.
+**Conclusion:** the owner's description was never reaching the s09 prompt, so the model guessed. Neutral words like "owner" don't carry gender; the description must state it.
+
+## E: Choosing the score from 3 ACE-Step candidates
+**Hypothesis:** a quiet, slow candidate without a strong melody will leave the most room for the Amharic narration.
+**Change:** generated 3 instrumental candidates with the same caption, bpm and key, different seeds ([seed 1], [seed 2], [seed 3]). Listened to each at low volume under the narration.
+**Result:** chose candidate_1 because it's soft and warm, no drums, the voice stays clear over it.
+candidate_2: melody too low, not hearable.
+candidate_3: mood too energetic for a happy reunion and it competed with the voice.
