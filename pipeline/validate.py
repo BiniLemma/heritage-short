@@ -90,6 +90,8 @@ def extra_checks(storyboard: dict) -> list[str]:
             problems.append(
                 f"$.shots[{i}]: narration and narration_en must both be filled or both be empty"
             )
+        if "narration_trim_start_s" in shot and not has_narration:
+            problems.append(f"$.shots[{i}]: narration_trim_start_s is set but the shot has no narration")
     return problems
 
 

@@ -129,7 +129,7 @@ Any change to a character description regenerates every keyframe that character 
 | Wan out of memory on the T4 | the clip is logged as an error and the notebook moves on to the next shot. 121 frames ran out of memory, so the notebook uses `FRAME_NUM = 49` |
 | Text model overloaded | next model in the fallback chain |
 | TTS daily quota used | the stage stops cleanly. Lines already made stay cached, and the run resumes after the reset |
-| TTS read its instruction aloud | the cut is applied with FFmpeg into `<shot>_trimmed.wav`, which every stage prefers over the original, with no new TTS call (FAILURES.md #12) |
+| TTS read its instruction aloud | the cut point is stored in `storyboard.json` (`narration_trim_start_s`). `narration.py` writes `<shot>_trimmed.wav` from the TTS take with a 30 ms fade-in, cached by the take's hash and the cut, and every stage prefers the trimmed copy. No new TTS call (FAILURES.md #12, DESIGN.md Test 2) |
 | TTS audio ends with a provenance chunk played as noise | `audio.py` moves the C2PA manifest out of the audio into its own WAV chunk. Every narration file is checked: a peak above -1 dBFS in the last 0.3 s fails the run (FAILURES.md #13) |
 | Any stage fails | `run.py` stops and prints `python run.py --from <stage>` to resume |
 

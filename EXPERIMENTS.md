@@ -47,7 +47,7 @@ Each entry is **hypothesis → change → result → decision**. Numbers come fr
 **Hypothesis:** cutting at the end of the first pause (found with `silencedetect`) removes the English and keeps all the Amharic.
 **Change:** first cut s02 at 3.2 s, then at the start of the Amharic. Cut s06 the same way.
 **Result:** a 3.2 s cut on s02 still kept the last fraction of the English and the pause. The final cut removes about 5.0 s from s02 (14.9 → 9.9 s) and 3.3 s from s06 (13.7 → 10.4 s), and both start on the Amharic. Checked afterwards with `silencedetect`: both trimmed files still start with a short sound before a ~1.3–1.5 s pause (s02: 0.07 s at -19 dB, speech from 1.53 s; s06: 0.21 s at -12.6 dB, speech from 1.51 s), and by ear a leftover English sound or cut-off syllable is audible at the start of both lines. This is the "weird sound" testers heard at 0:08 and 0:43 (DESIGN.md, Test 2).
-**Decision:** use the trimmed copies (`s02_trimmed.wav`, `s06_trimmed.wav`). `narration.py` picks a trimmed copy when it exists. Limitation: the cut point is not yet stored in `storyboard.json`, so it is not regenerated automatically.
+**Decision:** use the trimmed copies (`s02_trimmed.wav`, `s06_trimmed.wav`). `narration.py` picks a trimmed copy when it exists. **Update after the second audience test:** the cut points moved into `storyboard.json` (`narration_trim_start_s`: s02 4.74 s, s06 4.55 s, 0.25 s before the Amharic starts). `narration.py` now makes the trimmed copies itself, with a 30 ms fade-in, and remakes them when the take or the cut changes. The leftover sound is gone: both files start with 0.25 s of silence.
 
 ## E7: Should the pipeline retry quota errors?
 **Hypothesis:** retrying every 429 with backoff eventually succeeds.

@@ -176,6 +176,11 @@
           "type": "string",
           "description": "English translation of narration, used for subtitles. Empty exactly when narration is empty."
         },
+        "narration_trim_start_s": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds to cut from the start of this shot's TTS audio (e.g. a style instruction the model read aloud). narration.py writes <id>_trimmed.wav from <id>.wav with a 30 ms fade-in; the film uses the trimmed copy."
+        },
         "music_cue": {
           "type": "string",
           "minLength": 1,

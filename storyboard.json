@@ -54,6 +54,7 @@
       "seed": 50202,
       "narration": "ከጎኑ የብረት ሳህኑ፣ የውሃ ጀሪካኑ፣ እና በጥርሱ ምልክቶች የተሞላው የሚወደው ክሮክስ ጫማ አሉ።",
       "narration_en": "Beside him are his metal plate, his water jug, and his favourite Croc slipper, covered in his teeth marks.",
+      "narration_trim_start_s": 4.74,
       "music_cue": "Strings continue; a single soft piano note joins."
     },
     {
@@ -106,6 +107,7 @@
       "seed": 50606,
       "narration": "በከባድ ትንፋሽ፣ በጉጉት እያለቀሰ፣ ወደ እኔ ይጎተታል። ሰንሰለቱ በሲሚንቶው ላይ ይንኳኳል።",
       "narration_en": "Breathing heavily and whining eagerly, he strains towards me. His chain clinks on the concrete.",
+      "narration_trim_start_s": 4.55,
       "music_cue": "Gentle rhythmic pulse joins under the strings."
     },
     {

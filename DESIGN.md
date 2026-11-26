@@ -40,8 +40,11 @@ The reason for every shot is stored in `storyboard.json` (`reason` field), so it
 
 **What I found:** both sounds are exactly where s02 and s06 begin. These are the only two lines whose leaked English preamble I had cut by hand. 0:48–0:50 is about 5 s into s06.
 
-**What changed because of it** (decided; not yet done in the pipeline):
-- **s02 and s06:** move the trim points into `storyboard.json` (`narration_trim_start_s`), applied by the pipeline with a 30 ms fade-in, replacing the hand-cut files.
-- **s06:** fix the pronunciation of እያለቀሰ and ወደ እኔ and regenerate the line, which uses 1 TTS request.
+**What changed because of it:**
+- **s02 and s06 (done):**
+  - The trim points are now in `storyboard.json` (`narration_trim_start_s`: s02 4.74 s, s06 4.55 s), and `narration.py` applies them with a 30 ms fade-in, replacing the hand-cut files.
+  - Each cut is 0.25 s before the Amharic starts, so both lines now begin with 0.25 s of silence and no leftover English.
+  - s06 is the same take as before. s02's hand-cut copy came from an earlier take that no longer existed, so s02 now uses the take on disk, which the testers haven't heard yet.
+- **s06 pronunciation (still to do):** fix the pronunciation of እያለቀሰ and ወደ እኔ and regenerate the line, which uses 1 TTS request.
 
 **Compared with test 1:** the glitch at the end of every line is gone. What remained was only at the two hand-edited lines, which shows that edits made outside the pipeline caused it.

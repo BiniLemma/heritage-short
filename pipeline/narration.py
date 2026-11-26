@@ -126,6 +126,40 @@ def repair_all() -> None:
             print(f"  trimmed {path.name}: {cut:.2f}s of trailing silence (keeps {audio.TRAIL_KEEP_S:g}s)")
 
 
+TRIM_FADE_S = 0.03  # fade-in at the cut, so it never starts with a click
+
+
+def apply_trims(storyboard: dict) -> None:
+    """Write <id>_trimmed.wav from <id>.wav for shots with narration_trim_start_s (no TTS calls).
+
+    The cut point lives in storyboard.json, so the trimmed copy is remade whenever the source
+    take or the trim changes, instead of being a hand-made file (DESIGN.md, test 2).
+    """
+    for shot in storyboard["shots"]:
+        sid, start = shot["id"], shot.get("narration_trim_start_s")
+        src, out = NARRATION_DIR / f"{sid}.wav", NARRATION_DIR / f"{sid}_trimmed.wav"
+        meta = NARRATION_DIR / f"{sid}_trimmed.json"
+        if start is None:
+            if out.is_file():
+                print(f"  warning: {out.name} exists but storyboard.json sets no narration_trim_start_s "
+                      f"for {sid}; the film uses this hand-made copy")
+            continue
+        if not src.is_file():
+            continue  # no take yet; generate() reports it
+        settings = {"start_s": start, "fade_in_s": TRIM_FADE_S, "sample_rate": SAMPLE_RATE}
+        key = common.cache_key("narration_trim", prompt="", seed=None, model="ffmpeg",
+                               settings=settings, input_files=[src])
+        if out.is_file() and (read_meta(meta) or {}).get("cache_key") == key:
+            continue
+        tmp = out.with_name(out.stem + ".tmp.wav")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start}", "-i", str(src),
+                        "-af", f"afade=t=in:d={TRIM_FADE_S}", "-map_metadata", "-1",
+                        "-ar", str(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", str(tmp)], check=True)
+        os.replace(tmp, out)
+        atomic_write(meta, (json.dumps({"cache_key": key, "source": src.name, **settings}, indent=2) + "\n").encode())
+        print(f"  trimmed {sid}: {src.name} from {start:g}s -> {out.name} ({ffprobe_duration(out):.2f}s)")
+
+
 def atomic_write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -364,6 +398,7 @@ def main() -> None:
     print_budget("Before")
     repair_all()
     status = generate(storyboard, args.force, only)
+    apply_trims(storyboard)
     ok, durations = report(storyboard, status)
     check_outliers(storyboard, durations)
     tail = audio.tail_problems(sorted(NARRATION_DIR.glob("*.wav")))
