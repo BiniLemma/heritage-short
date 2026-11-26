@@ -18,6 +18,7 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 | 10 | [Minor tooling failures](#10-minor-tooling-failures) | Fixed |
 | 11 | [TTS daily quota ran out before narration was made](#11-tts-daily-quota-ran-out-before-narration-was-made) | Open (waiting for reset) |
 | 12 | [TTS spoke the style instruction aloud](#12-tts-spoke-the-style-instruction-aloud) | Partly fixed |
+| 13 | [C2PA manifest played as noise at the end of every line](#13-c2pa-manifest-played-as-noise-at-the-end-of-every-line) | Fixed |
 
 ---
 
@@ -265,3 +266,43 @@ voice:" prefix with the Amharic on its own line, and regenerated only the 2 bad 
 (--only) to save daily quota. Added a duration check that flags suspiciously long audio.
 **What I learned:** generated audio has to be listened to or checked automatically;
 the API returned "success" for both broken files.
+
+---
+
+## 13. C2PA manifest played as noise at the end of every line
+
+*26 Nov 2026 · `pipeline/narration.py`, `pipeline/smoke_test.py` · `gemini-3.8-flash-tts`*
+
+**What broke:** Testers heard a loud glitch at the end of every narration line in `radio_cut.mp4`: a ~160 ms burst of full-scale noise (peaks clipping) in the last ~0.2 s of every line, e.g. 8.45–8.62 s at the end of s01. The music bed was fine.
+
+**What I tried:**
+1. `ffprobe` on every WAV in `outputs/narration/`: all `pcm_s16le`, 24 kHz, mono, with consistent RIFF and `data` sizes. The headers were not wrong.
+2. `astats` on the last 0.3 s of each file: peak 0 dBFS, RMS about -8.8 dB, in all 11 files, including the two cut with FFmpeg. So the junk was in the files, not added by `radio_cut.py`.
+3. Read the raw bytes: every file ended with ASCII text, `…digitalsourcetype/trainedAlgorithmicMedia`, and `Applied imperceptible SynthID watermark`, `c2pa.edited`.
+4. Located the block: the last **7,664 bytes** of each file's audio data start with `C2PA` and a little-endian size of 7,656 that matches the rest exactly. It is a RIFF-style chunk holding a JUMBF/CBOR **C2PA provenance manifest**.
+
+**Why:** Gemini TTS returns raw PCM **followed by a `C2PA` chunk**. `narration.py` (and `smoke_test.py`) wrote all of `inline_data.data` into the WAV's `data` chunk, so the manifest was played as 160 ms of 16-bit noise. Base64 decoding was fine: the bytes arrive exactly as the API sends them.
+
+**What fixed it:**
+- New `pipeline/audio.py`: `split_c2pa()` finds a `C2PA` chunk only when its size field reaches exactly to the end (the manifest itself contains the text "C2PA" 11 times, so a plain search is not enough). `tts_to_wav()` writes the PCM to the `data` chunk and the manifest as a separate `C2PA` chunk after it, where players ignore it. The provenance is kept, as `ETHICS.md` promises.
+- New generations: `narration.py` and `smoke_test.py` use `tts_to_wav()`.
+- Existing files, **no new TTS calls:** `narration.py` now repairs every WAV in `outputs/narration/` at the start of each run (`repair_wav()`), including hand-trimmed copies, which carried the same bytes as samples. All 11 repaired: speech byte-for-byte unchanged, 160 ms removed, manifest kept. `outputs/smoke/tts.wav` repaired with the same function.
+- Safety: `radio_cut.py` puts a 20 ms fade-in and fade-out on every line.
+- Check: `narration.py` fails, and `radio_cut.py` refuses to build, if any narration file's last 0.3 s peaks above -1 dBFS (`audio.tail_problems()`). Tested: a copy rebuilt in the old broken layout fails (-0.0 dBFS) and passes again after repair.
+
+**Result:** `radio_cut.mp4` rebuilt: 89.2 s, peak -3.5 dBFS (was clipping). The 0.3 s after each line's end now peaks at -28 to -34 dBFS, which is the music bed.
+
+**Also changed to get the film under 90 s:** trailing silence after each line is cut to 0.1 s (`audio.trim_trailing_silence()`, run by `narration.py`; speech untouched, 0.1–0.3 s per line), and each shot is now narration + 0.5 s (`fit_durations.py` default). Film: 86.2 s of shots + 3 s end card = 89.2 s.
+
+**What I learned:** "success" from the API and a valid-looking WAV header are not proof of clean audio. Check the samples, especially at the edges.
+
+## F4: Loud glitch at the end of every narration line (found by testers)
+
+**Found by:** first audience test. All testers mentioned a "disturbing glitch sound" between lines.
+**Measured:** a ~0.15–0.2 s full-scale noise burst (clipping, peak ~1.25) at the end of every
+narration file, e.g. 8.45–8.62 s at the end of s01. The music bed was 40× quieter.
+**Cause:** [what Claude Code finds, e.g. "WAV header declared wrong size / extra bytes at end"]
+**Fix:** [what it changed] + 20 ms fades on every line + an automatic check on peak levels at
+line ends, so this can't come back silently.
+**What I learned:** I didn't notice it on laptop speakers; testers did on phones. Test on the
+device the audience uses, and check audio levels automatically, not only by ear.

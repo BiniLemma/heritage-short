@@ -22,25 +22,28 @@ with actual audio length. A line whose audio is far longer than its text suggest
 (more than 1.5x the other lines' seconds per character) gets a warning: that is how the
 model reading the style instruction aloud shows up.
 
-Exit status: 0 if every line has audio that fits its shot, 1 otherwise.
+Before anything else, every WAV in outputs/narration (hand-trimmed copies too) is checked
+for a C2PA provenance chunk inside its audio and repaired in place (pipeline/audio.py).
+Afterwards any file whose last 0.3 s peaks above -1 dBFS fails the run.
+
+Exit status: 0 if every line has audio that fits its shot and a clean ending, 1 otherwise.
 """
 
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
-import wave
 from pathlib import Path
 
 from google.genai import types
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audio  # noqa: E402
 import common  # noqa: E402
 import validate  # noqa: E402
 
@@ -93,16 +96,32 @@ def synthesize(client, model: str, text: str) -> bytes:
             ),
         ),
     )
-    pcm = resp.candidates[0].content.parts[0].inline_data.data
-    if not pcm:
+    data = resp.candidates[0].content.parts[0].inline_data.data
+    if not data:
         raise RuntimeError("TTS returned no audio")
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SAMPLE_RATE)
-        w.writeframes(pcm)
-    return buf.getvalue()
+    # The bytes are PCM followed by a C2PA provenance chunk; keep the chunk out of the sound.
+    return audio.tts_to_wav(data, SAMPLE_RATE)
+
+
+def audio_for(shot_id: str) -> Path | None:
+    """The narration file a shot uses: a hand-trimmed <id>_trimmed.wav if present, else <id>.wav."""
+    for name in (f"{shot_id}_trimmed.wav", f"{shot_id}.wav"):
+        path = NARRATION_DIR / name
+        if path.is_file():
+            return path
+    return None
+
+
+def repair_all() -> None:
+    """Move C2PA manifests out of the audio of every WAV in outputs/narration (no TTS calls)."""
+    for path in sorted(NARRATION_DIR.glob("*.wav")):
+        moved = audio.repair_wav(path)
+        if moved:
+            print(f"  repaired {path.name}: moved {moved} bytes of C2PA manifest out of the audio "
+                  f"({moved / (2 * SAMPLE_RATE) * 1000:.0f} ms of noise removed)")
+        cut = audio.trim_trailing_silence(path)
+        if cut:
+            print(f"  trimmed {path.name}: {cut:.2f}s of trailing silence (keeps {audio.TRAIL_KEEP_S:g}s)")
 
 
 def atomic_write(path: Path, data: bytes) -> None:
@@ -261,7 +280,8 @@ def report(storyboard: dict, status: dict[str, str]) -> tuple[bool, dict[str, fl
     for shot in storyboard["shots"]:
         sid, planned = shot["id"], float(shot["duration_s"])
         total_planned += planned
-        wav, meta = NARRATION_DIR / f"{sid}.wav", NARRATION_DIR / f"{sid}.json"
+        meta = NARRATION_DIR / f"{sid}.json"
+        wav = audio_for(sid) or NARRATION_DIR / f"{sid}.wav"  # what the film uses (trimmed copy if any)
         st = status.get(sid)
 
         if st == "silent":
@@ -285,7 +305,8 @@ def report(storyboard: dict, status: dict[str, str]) -> tuple[bool, dict[str, fl
             result = "tight"
         else:
             result = "fits"
-        print(f"{sid:<6}{planned:>8.1f}s{actual:>8.1f}s{spare:>7.1f}s  {result}  ({st}, {template_of(meta)})")
+        trimmed = ", trimmed" if wav.stem.endswith("_trimmed") else ""
+        print(f"{sid:<6}{planned:>8.1f}s{actual:>8.1f}s{spare:>7.1f}s  {result}  ({st}, {template_of(meta)}{trimmed})")
 
     print(f"{'total':<6}{total_planned:>8.1f}s{total_audio:>8.1f}s")
     return all_fit, durations
@@ -339,9 +360,14 @@ def main() -> None:
     if only:
         print(f"Regenerating only: {', '.join(sorted(only))}")
     print_budget("Before")
+    repair_all()
     status = generate(storyboard, args.force, only)
     ok, durations = report(storyboard, status)
     check_outliers(storyboard, durations)
+    tail = audio.tail_problems(sorted(NARRATION_DIR.glob("*.wav")))
+    for problem in tail:
+        print(f"FAIL {problem}: non-audio bytes at the end of the file?")
+    ok = ok and not tail
     print_budget("After")
     sys.exit(0 if ok else 1)
 

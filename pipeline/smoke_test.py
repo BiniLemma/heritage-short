@@ -15,17 +15,16 @@ from __future__ import annotations
 
 import argparse
 import base64
-import io
 import os
 import sys
 import time
-import wave
 from pathlib import Path
 
 import requests
 from google.genai import types
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audio  # noqa: E402
 import common  # noqa: E402
 
 SMOKE_DIR = common.OUTPUTS_DIR / "smoke"
@@ -64,22 +63,19 @@ def gemini_tts(client, model: str) -> str:
             ),
         ),
     )
-    pcm = resp.candidates[0].content.parts[0].inline_data.data
-    if not pcm:
+    data = resp.candidates[0].content.parts[0].inline_data.data
+    if not data:
         raise RuntimeError("no audio returned")
 
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(TTS_SAMPLE_RATE)
-        w.writeframes(pcm)
+    # PCM followed by a C2PA provenance chunk: keep the chunk out of the sound (audio.py).
+    pcm, c2pa = audio.split_c2pa(data)
     path = SMOKE_DIR / "tts.wav"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(buf.getvalue())
+    path.write_bytes(audio.tts_to_wav(data, TTS_SAMPLE_RATE))
 
     seconds = len(pcm) / (2 * TTS_SAMPLE_RATE)
-    return f"{seconds:.1f}s of audio -> {path.relative_to(common.REPO_ROOT)}"
+    manifest = "with C2PA manifest" if c2pa else "no C2PA manifest"
+    return f"{seconds:.1f}s of audio ({manifest}) -> {path.relative_to(common.REPO_ROOT)}"
 
 
 def cloudflare_image(model: str, params: dict) -> str:
