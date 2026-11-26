@@ -312,3 +312,22 @@ device the audience uses, and check audio levels automatically, not only by ear.
 **Why:** the script runs in its own environment but inherited the notebook's MPLBACKEND setting, which points to a package that environment doesn't have.
 **Fix:** set MPLBACKEND=Agg for the script. [Result: 3 candidates generated in X s]
 **What I learned:** a subprocess inherits the notebook's environment variables, including ones that only make sense inside the notebook.
+## F9: Clean-clone test: the first clone rebuilt the film
+**What broke:** two things.
+- **Nothing had been pushed:** GitHub had only the initial commit. All 23 project commits existed only on this laptop, so the first clone of the repo link got a one-line README.
+- **The clone rebuilt the film:** after pushing, `python run.py` in a fresh clone cached validate, narration, keyframes, shots and music, but rebuilt assemble (134 s, total 139 s). No model calls were made, and the film was byte-identical, but an unchanged clone should rebuild nothing.
+
+**What I tried:**
+- **Checked before pushing:**
+  - `.env` is ignored and was never committed;
+  - none of the `.env` secret values appear in any of the 247 files in history or in `runs.jsonl`;
+  - the largest file is 46.6 MB, under GitHub's 100 MB limit.
+- **Compared the assemble inputs byte for byte between the two checkouts:** all were the same except `pipeline/audio.py`. Git's `core.autocrlf=true` checked it out with CRLF line endings, while the working copy had LF lines written by editing tools. The cache hashed raw bytes, so the same code got a different key.
+
+**What fixed it:**
+- **Push first.** The clone test means nothing until GitHub has the commits.
+- **Hash text files by content, not by line endings.** `common._file_digest` now hashes `.py`, `.json` and other text files with CRLF changed to LF; binary files are hashed as before. Assemble was rebuilt once locally to store the new key, and the film came out byte-identical.
+
+**Result:** after pushing the fix, `git pull` and `python run.py` in the clean clone ran every stage from cache: 5.5 s, no model calls, no errors. The only warning was the known missing music log (COSTS.md).
+
+**What I learned:** run the clean-clone test as soon as there is something to clone. A cache key must depend only on what a file means, not on how one checkout stores it.
