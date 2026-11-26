@@ -1,0 +1,15 @@
+{
+  "cache_key": "1382002ae071edc8",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. a five-year-old Swiss Shepherd mix dog with a thick, mostly white coat with a faint cream tint, upright ears, dark eyes and a black nose, medium-large build, wearing a plain collar attached to a light metal chain. Medium shot of the dog lying on the concrete by his shelter, holding a faded dark-blue rubber clog slipper between his front paws and gently chewing its edge, eyes half closed and contented, centred in the frame.",
+  "steps": 8,
+  "output_size": [
+    1280,
+    720
+  ],
+  "reference": null,
+  "storyboard_seed": 50303,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "centre-cropped 1024x576 from 1024x1024, resized to 1280x720"
+}

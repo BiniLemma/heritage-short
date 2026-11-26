@@ -1,0 +1,15 @@
+{
+  "cache_key": "34e81862d1dc6313",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. an adult in plain work clothes, a light button-up shirt and dark trousers, with a shoulder bag, seen only from behind or as hands, face never visible. Wide shot from inside the yard looking towards a tall painted metal gate in a concrete-block wall, the gate partly open. In the centre of the frame a person seen from behind steps through the gate into the yard, carrying a shoulder bag, warm low sunlight pouring in around them.",
+  "steps": 8,
+  "output_size": [
+    1280,
+    720
+  ],
+  "reference": null,
+  "storyboard_seed": 50404,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "centre-cropped 1024x576 from 1024x1024, resized to 1280x720"
+}

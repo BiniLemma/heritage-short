@@ -1,0 +1,15 @@
+{
+  "cache_key": "6e70b49aa75e8c4d",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. Close-up on a concrete floor: a dented round metal food plate, a medium plastic water jug, and a single faded dark-blue left-foot rubber clog slipper covered in teeth marks, arranged together in the centre of the frame. Warm light grazes the chewed edges of the slipper.",
+  "steps": 8,
+  "output_size": [
+    1280,
+    720
+  ],
+  "reference": null,
+  "storyboard_seed": 50202,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "centre-cropped 1024x576 from 1024x1024, resized to 1280x720"
+}

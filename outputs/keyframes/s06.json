@@ -1,0 +1,15 @@
+{
+  "cache_key": "32f864ac8b44af98",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. a five-year-old Swiss Shepherd mix dog with a thick, mostly white coat with a faint cream tint, upright ears, dark eyes and a black nose, medium-large build, wearing a plain collar attached to a light metal chain. Medium shot of the dog standing on the concrete, leaning forward eagerly at the end of his light metal chain, mouth open and panting, tail raised, the chain lying across the concrete, centred in the frame.",
+  "steps": 8,
+  "output_size": [
+    1280,
+    720
+  ],
+  "reference": null,
+  "storyboard_seed": 50606,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "centre-cropped 1024x576 from 1024x1024, resized to 1280x720"
+}

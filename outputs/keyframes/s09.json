@@ -1,0 +1,15 @@
+{
+  "cache_key": "979c16c703c65258",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. a five-year-old Swiss Shepherd mix dog with a thick, mostly white coat with a faint cream tint, upright ears, dark eyes and a black nose, medium-large build, wearing a plain collar attached to a light metal chain. a young Ethiopian man in his twenties, short black hair, wearing a plain button-up work shirt and dark trousers, a work bag over his shoulder. an Ethiopian man in his late fifties with short greying hair and a kind face, wearing a work shirt with rolled-up sleeves, holding a soapy sponge. Wide shot of the yard. In the centre foreground the person crouches with the dog leaning against them. In the background a man stands beside a white 1990s Toyota Corolla four-door saloon with no badges, a soapy sponge in his hand, pausing from washing the car and smiling quietly as he watches them. Water glistens on the car and the concrete.",
+  "steps": 8,
+  "output_size": [
+    1280,
+    720
+  ],
+  "reference": null,
+  "storyboard_seed": 50909,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "centre-cropped 1024x576 from 1024x1024, resized to 1280x720"
+}

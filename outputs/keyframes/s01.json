@@ -1,0 +1,15 @@
+{
+  "cache_key": "1f59fcd88d15077e",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. a five-year-old Swiss Shepherd mix dog with a thick, mostly white coat with a faint cream tint, upright ears, dark eyes and a black nose, medium-large build, wearing a plain collar attached to a light metal chain. Wide shot of a modest concrete-paved family yard in Addis Ababa in the late afternoon, enclosed by a concrete-block wall with a tall painted metal gate in the distance. In the centre of the frame the dog lies beside a small wooden dog shelter in the left concrete corner, looking towards the gate. Long shadows stretch across the concrete.",
+  "steps": 8,
+  "output_size": [
+    1280,
+    720
+  ],
+  "reference": null,
+  "storyboard_seed": 50101,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "centre-cropped 1024x576 from 1024x1024, resized to 1280x720"
+}

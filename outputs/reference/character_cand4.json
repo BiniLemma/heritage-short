@@ -1,0 +1,12 @@
+{
+  "cache_key": "b8a5e486fd55eefb",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "prompt": "warm golden late-afternoon light, soft and natural, gentle film grain, soft earth tones, painterly realism, calm and intimate mood, main subject centred in the frame, clean image with no lettering, signs or logos. a five-year-old Swiss Shepherd mix dog with a thick, mostly white coat with a faint cream tint, upright ears, dark eyes and a black nose, medium-large build, wearing a plain collar attached to a light metal chain.",
+  "steps": 8,
+  "output_size": null,
+  "reference": null,
+  "storyboard_seed": 1050,
+  "seed_sent": false,
+  "reference_sent": null,
+  "image": "1024x1024 as returned"
+}
