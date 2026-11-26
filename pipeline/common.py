@@ -146,9 +146,19 @@ def log_call(
 
 # --------------------------------------------------------------------------- cache
 
+# Text files are hashed with line endings normalised to LF. Git on Windows (core.autocrlf)
+# checks text out with CRLF and may leave files written by tools as LF, so the same code or
+# storyboard would otherwise get a different cache key in each clone (FAILURES.md, clean-clone test).
+TEXT_SUFFIXES = {".py", ".json", ".jsonl", ".md", ".txt", ".srt", ".ass", ".csv", ".yaml", ".yml"}
+
+
 def _file_digest(path: Path) -> str:
+    path = Path(path)
     h = hashlib.sha256()
-    with Path(path).open("rb") as f:
+    if path.suffix.lower() in TEXT_SUFFIXES:
+        h.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        return h.hexdigest()
+    with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
