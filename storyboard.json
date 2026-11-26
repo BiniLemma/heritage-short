@@ -20,7 +20,7 @@
     {
       "id": "dad",
       "name": "Dad",
-      "description": "an Ethiopian man in his late fifties with short greying hair and a kind face, wearing a work shirt with rolled-up sleeves, holding a soapy sponge",
+      "description": "an African Ethiopian man in his late fifties with short black greying hair and a kind face, wearing a shirt with rolled-up sleeves, holding a soapy sponge, smiling",
       "reference_seed": 3381
     }
   ],
@@ -139,9 +139,9 @@
       "reason": "Widen out to the family: Dad witnessing the daily reunion gives it a home and a memory.",
       "characters_in_shot": ["jack", "me", "dad"],
       "duration_s": 12,
-      "image_prompt": "Wide shot of the yard. In the centre foreground the person crouches with the dog leaning against them. In the background a man stands beside a white 1990s Toyota Corolla four-door saloon with no badges, a soapy sponge in his hand, pausing from washing the car and smiling quietly as he watches them. Water glistens on the car and the concrete.",
+      "image_prompt": "Wide shot of a family yard in late afternoon golden light. In the centre foreground, a young Ethiopian man crouches beside a white Swiss Shepherd mix dog, stroking its head. In the background, slightly to the right, an older Ethiopian man in a casual short-sleeved shirt washes a white 1996 Toyota Corolla saloon with a sponge, pausing to watch them, smiling, his whole body and face visible. No text, no logos.",
       "motion_prompt": "Slow gentle pull back revealing the whole yard. The man in the background lowers the sponge and smiles. The dog's tail wags softly. Light shimmers on the wet car.",
-      "camera": "wide, eye level, slow pull back",
+      "camera": "wide shot, eye level, static",
       "seed": 50909,
       "narration": "በአቅራቢያችን፣ አባቴ ቶዮታ ኮሮላችንን ማጠቡን አቁሞ፣ የየዕለቱን መገናኘታችንን ይመለከታል። በጸጥታ ፈገግ ይላል።",
       "narration_en": "Nearby, my dad pauses from washing our Toyota Corolla to watch our daily reunion. He smiles quietly.",
