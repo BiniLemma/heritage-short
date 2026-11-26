@@ -1,7 +1,10 @@
 """Assemble the finished film from storyboard.json.
 
 Usage:
-    python pipeline/assemble.py [--music outputs/music/candidate_1.wav] [--keep-work]
+    python pipeline/assemble.py [--music outputs/music/candidate_1.wav] [--force] [--keep-work]
+
+Cached: skipped when the storyboard, shots, narration files, music, font and this script
+(and audio.py) are unchanged since the last good build (outputs/final/film.json).
 
 Writes:
     outputs/final/film.srt        English subtitles (narration_en), one or more cues per shot
@@ -354,11 +357,27 @@ def export(name: str, master: Path, final_audio: Path, work: Path) -> Path:
 
 
 # --------------------------------------------------------------------------- main
+def input_key(storyboard_path: Path, rows: list[dict], music: Path) -> str:
+    """Hash of everything the films are made from, including this script's own code."""
+    files = [storyboard_path, music, find_font(), Path(__file__), Path(audio.__file__)]
+    for row in rows:
+        files.append(SHOTS_DIR / f"{row['shot']['id']}.mp4")
+        line = narration.audio_for(row["shot"]["id"]) if row["shot"]["narration"].strip() else None
+        if line is not None:
+            files.append(line)
+    missing = [f for f in files if not f.is_file()]
+    if missing:
+        listing = "\n  ".join(str(m) for m in missing)
+        sys.exit(f"error: missing inputs:\n  {listing}")
+    return common.cache_key("assemble", prompt="", seed=None, model="ffmpeg", input_files=files)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Assemble the final 16:9 and 9:16 films.")
     parser.add_argument("--storyboard", default=str(validate.DEFAULT_STORYBOARD))
     parser.add_argument("--music", default=str(DEFAULT_MUSIC), help="score to use (default: candidate_1)")
     parser.add_argument("--keep-work", action="store_true", help="keep the intermediate files (printed)")
+    parser.add_argument("--force", action="store_true", help="rebuild even if nothing changed")
     args = parser.parse_args()
 
     storyboard = narration.load_storyboard(Path(args.storyboard))
@@ -369,6 +388,20 @@ def main() -> None:
     shots_s = rows[-1]["end"]
     total_s = round(shots_s + END_CARD_S, 6)
     started = time.time()
+
+    key, cache_meta = input_key(Path(args.storyboard), rows, music), FINAL_DIR / "film.json"
+    outputs = [FINAL_DIR / f"film_{name}.mp4" for name in FORMATS]
+    if not args.force and all(o.is_file() for o in outputs) and cache_meta.is_file():
+        try:
+            meta = json.loads(cache_meta.read_text(encoding="utf-8"))
+        except ValueError:
+            meta = {}
+        if meta.get("cache_key") == key:
+            for r in meta["results"]:
+                common.log_call("assemble", None, "ffmpeg", r, None, 0, status="cached")
+                print(f"{r['output']}: cached, {r['duration_s']:.2f}s, {r['lufs']:.1f} LUFS, "
+                      f"true peak {r['true_peak_db']:.1f} dBTP")
+            sys.exit(0)
 
     work = Path(tempfile.mkdtemp(prefix="assemble_"))
     try:
@@ -393,7 +426,7 @@ def main() -> None:
         print("video: concatenating shots ...")
         master = build_master(rows, work)
 
-        ok = True
+        ok, results = True, []
         for name in FORMATS:
             t0 = time.time()
             out = export(name, master, mixed["path"], work)
@@ -409,6 +442,7 @@ def main() -> None:
                       "music": str(music.relative_to(common.REPO_ROOT)) if music.is_relative_to(common.REPO_ROOT) else str(music),
                       "lufs": lufs, "true_peak_db": tp, "subtitle_cues": n_cues,
                       "size": f"{FORMATS[name]['w']}x{FORMATS[name]['h']}", "fps": FPS}
+            results.append(params)
             common.log_call("assemble", None, "ffmpeg", params, None, time.time() - t0,
                             status="ok" if inside else "error",
                             error=None if inside else f"duration {dur:.2f}s outside {validate.MIN_FILM_S:g}-{validate.MAX_FILM_S:g}s")
@@ -420,6 +454,8 @@ def main() -> None:
         else:
             shutil.rmtree(work, ignore_errors=True)
 
+    if ok:  # cache only a good build, so a failed one is retried next time
+        cache_meta.write_text(json.dumps({"cache_key": key, "results": results}, indent=2), encoding="utf-8")
     print(f"done in {time.time() - started:.0f}s (shots {shots_s:.3f}s + {END_CARD_S:g}s end card = {total_s:.3f}s)")
     sys.exit(0 if ok else 1)
 

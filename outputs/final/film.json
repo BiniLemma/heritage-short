@@ -1,0 +1,25 @@
+{
+  "cache_key": "9694aed860886b2a",
+  "results": [
+    {
+      "output": "outputs\\final\\film_16x9.mp4",
+      "duration_s": 89.208,
+      "music": "outputs\\music\\candidate_1.wav",
+      "lufs": -14.0,
+      "true_peak_db": -1.2,
+      "subtitle_cues": 16,
+      "size": "1920x1080",
+      "fps": 24
+    },
+    {
+      "output": "outputs\\final\\film_9x16.mp4",
+      "duration_s": 89.208,
+      "music": "outputs\\music\\candidate_1.wav",
+      "lufs": -14.0,
+      "true_peak_db": -1.2,
+      "subtitle_cues": 16,
+      "size": "1080x1920",
+      "fps": 24
+    }
+  ]
+}
