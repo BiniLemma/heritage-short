@@ -81,18 +81,33 @@ have used up the TTS quota many times over.
 ## 5. List-price equivalent
 
 What the same work would cost at a paid provider's published prices. Units come from the log.
-**Prices are left blank to check on the providers' pricing pages (date checked: [ ]).**
-Only successful calls are counted, assuming failed calls are not billed. Check that for each provider.
+Prices from the providers' published pricing pages, **checked 26 Nov 2026** (sources below).
+Only successful calls are counted, assuming failed calls are not billed.
 
-| Work | Units used | Paid option to price | Price per unit | Cost |
+| Work | Units used | Paid option priced | Price per unit | Cost |
 |---|---|---|---|---|
-| Narration voice (Gemini TTS) | 27 requests, 1,701 characters in; about 269 s of audio out (**estimate**, see below; 81.5 s kept in the film) | Gemini TTS paid tier (priced per 1M input and per 1M audio output tokens) | [ $ / 1M input tokens ], [ $ / 1M audio tokens ] | [ ] |
-| Text model tests (Gemini) | 9 successful requests. 1 measured: 8 tokens in, 1 out. The other 8 sent prompts of about 30 characters, so a similar size | Gemini Flash paid tier | [ $ / 1M tokens ] | [ ≈ $0 ] |
-| Keyframes and references (FLUX.1 schnell) | 30 images at 1024×1024 (31.5 megapixels) | Workers AI paid usage, or a hosted FLUX schnell API | [ $ / image or / megapixel ] | [ ] |
-| Shot video (Wan 2.2 TI2V-5B) | 3 clips, 6.12 s of 480p video; 0.57 h of T4 generating, 0.78 h held | **A:** cloud T4 GPU by the hour, or **B:** hosted Wan 2.2 API per second of video | A: [ $ / T4-hour ], B: [ $ / video-second at 480p ] | A: [ 0.78 × price ], B: [ 6.12 × price ] |
-| Music (ACE-Step 1.5) | 3 tracks × 90 s = 270 s of audio (GPU time of this run not recoverable, see section 2) | cloud T4 by the hour, or a hosted ACE-Step API | [ $ / T4-hour or $ / track ] | [ ] |
+| Narration voice (Gemini 3.8 Flash TTS) | 27 requests, 1,701 characters in; about 269 s of audio out (**estimate**, see below; 81.5 s kept in the film) | Gemini TTS paid tier | $0.50 / 1M text tokens in, $9.00 / 1M audio tokens out (introductory price through 31 Dec 2026); 25 audio tokens per second of audio | out: 269 s × 25 = 6,725 tokens ≈ **$0.06**; in ≈ $0.00 |
+| Text model tests (Gemini 3.8 Flash) | 9 successful requests. 1 measured: 8 tokens in, 1 out. The other 8 sent prompts of about 30 characters, so a similar size | Gemini 3.8 Flash paid tier | $0.75 / 1M tokens in, $3.75 / 1M out (through 31 Dec 2026) | ≈ **$0.00** |
+| Keyframes and references (FLUX.1 schnell) | 30 images at 1024×1024: 23 at 8 steps, 7 at 4 steps (from the log) | Cloudflare Workers AI paid usage | $0.0000528 per 512×512 tile + $0.0001056 per step: $0.00106 per image at 8 steps (96 Neurons), $0.00063 at 4 steps | 23 × $0.00106 + 7 × $0.00063 ≈ **$0.03** |
+| Shot video (Wan 2.2 TI2V-5B) | 3 clips, 6.12 s of 480p video; 0.57 h of T4 generating, 0.78 h held (47.1 min, incl. the 3 out-of-memory attempts) | **A:** Google Cloud NVIDIA T4 on demand, or **B:** hosted Wan 2.2 API per second of video | A: $0.35 / GPU-hour (GPU only); B: not priced | A: 0.785 h × $0.35 ≈ **$0.27**; B: not priced |
+| Music (ACE-Step 1.5) | 3 tracks × 90 s = 270 s of audio | Google Cloud NVIDIA T4 on demand | $0.35 / GPU-hour (GPU only) | not recoverable (GPU time not logged, see §2) |
 | Editing (FFmpeg) | 23 runs, 8.6 min of local CPU | local | $0 | $0 |
-| **Total** | | | | **[ ]** |
+| **Total** | | | | **≈ $0.36 + music** |
+
+Total, unrounded: $0.0605 (TTS out) + under $0.003 (TTS in) + $0.0287 (FLUX) + $0.2747 (T4) ≈ $0.364.
+The GPU is by far the largest part (75%). The model calls themselves cost about 9 cents.
+
+**Free tiers, for scale:**
+- **Cloudflare Workers AI:** 10,000 Neurons per day free, then $0.011 per 1,000 Neurons. At 96 Neurons per 8-step image, that is about 104 keyframes a day for free, more than 3× this project's total.
+- **Kaggle:** the 0.78 T4-hours used came out of the free weekly allowance.
+
+**Frontier comparison:** not done. No frontier-lane key and no paid billing were available, so no paid or frontier model was run for comparison.
+
+**Sources** (checked 26 Nov 2026):
+- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Google Cloud Text-to-Speech pricing: https://cloud.google.com/text-to-speech/pricing
+- Vertex AI generative AI pricing (Gemini): https://cloud.google.com/vertex-ai/generative-ai/pricing
+- Google Cloud GPU pricing: https://cloud.google.com/products/compute/gpus-pricing
 
 ### Token counts: measured from now on, estimated before
 
@@ -107,4 +122,4 @@ Until 26 Nov 18:00 UTC the log kept no token counts: `logged_call` wrote its lin
 
 - **Re-running `make film` with nothing changed** makes no model calls: everything is cached (7 s).
 - **Giving all 9 shots AI video** at today's clip length would take about 9 × 11.5 min ≈ **1.7 h of T4** (from the 690 s per clip measured). Longer clips need a GPU with more memory than 16 GB.
-- **Re-voicing every line** is 9 TTS requests: one free-tier day, or [ 9 × price ] paid.
+- **Re-voicing every line** is 9 TTS requests: one free-tier day, or about $0.02 paid (81.5 s × 25 = 2,038 audio tokens × $9.00 / 1M).

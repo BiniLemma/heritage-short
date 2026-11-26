@@ -2,13 +2,13 @@
 
 Every failure hit while building the pipeline, in the order it happened. Each entry has three parts: **what broke**, **what I tried**, and **what fixed it**. Evidence (error messages, latencies) is in `runs.jsonl`.
 
-Status: **Fixed**, **Partly fixed** (worked around, something still to check) or **Open** (needs a decision).
+Status: **Fixed**, **Partly fixed** (worked around, something still to check), **Closed (worked around)** (a decision taken instead of a fix) or **Open** (needs a decision).
 
 | # | Failure | Status |
 |---|---|---|
 | 1 | [Model names logged as `***`](#1-model-names-logged-as-) | Fixed |
 | 2 | [Gemini TTS rejected the speech settings (400)](#2-gemini-tts-rejected-the-speech-settings-400) | Fixed |
-| 3 | [Cloudflare FLUX ignores or rejects seeds](#3-cloudflare-flux-ignores-or-rejects-seeds) | Open |
+| 3 | [Cloudflare FLUX ignores or rejects seeds](#3-cloudflare-flux-ignores-or-rejects-seeds) | Closed (worked around) |
 | 4 | [Hidden SDK retries made a call take 134 s](#4-hidden-sdk-retries-made-a-call-take-134-s) | Fixed |
 | 5 | [Gemini text overloaded across models](#5-gemini-text-overloaded-across-models) | Fixed |
 | 6 | [Retired models still listed](#6-retired-models-still-listed) | Fixed |
@@ -16,9 +16,11 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 | 8 | [TTS daily quota used up](#8-tts-daily-quota-used-up) | Fixed |
 | 9 | [Google's TTS quota count does not match its stated limit](#9-googles-tts-quota-count-does-not-match-its-stated-limit) | Open (handled) |
 | 10 | [Minor tooling failures](#10-minor-tooling-failures) | Fixed |
-| 11 | [TTS daily quota ran out before narration was made](#11-tts-daily-quota-ran-out-before-narration-was-made) | Open (waiting for reset) |
+| 11 | [TTS daily quota ran out before narration was made](#11-tts-daily-quota-ran-out-before-narration-was-made) | Fixed |
 | 12 | [TTS spoke the style instruction aloud](#12-tts-spoke-the-style-instruction-aloud) | Partly fixed |
 | 13 | [C2PA manifest played as noise at the end of every line](#13-c2pa-manifest-played-as-noise-at-the-end-of-every-line) | Fixed |
+| F5 | [Kaggle GPU queue held up video generation](#f5-kaggle-gpu-queue-held-up-video-generation) | Closed (worked around) |
+| F6 | [Wan 2.2 out of memory on a T4](#f6-wan-22-out-of-memory-on-a-t4) | Fixed |
 
 ---
 
@@ -60,9 +62,9 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 2. Listed every text-to-image model on the account and checked each schema for `seed`: only `@cf/leonardo/phoenix-1.0` and `@cf/leonardo/lucid-origin` declare one.
 3. Tested `@cf/black-forest-labs/flux-2-klein-4b` (multipart form) with `seed=42` twice and `seed=43` once. It accepts the seed but does not honour it: mean pixel difference was **56.1/255** between the two seed-42 images versus **76.2/255** between seeds 42 and 43, so the same seed does not give the same image.
 
-**What fixed it:** Not fixed. The smoke test sends no seed and logs `seed: null`. **Decision needed:**
-- **Keep FLUX** (Apache 2.0, as in `ETHICS.md`) and rely on the cache: each keyframe is generated once and reused; the storyboard seed becomes a label only.
-- **Switch to a Leonardo model** that honours seeds, after checking its licence and updating `ETHICS.md`, since it is not Apache 2.0.
+**What fixed it:** worked around, not fixed. **Decision taken:** kept FLUX.1 schnell (Apache 2.0, as in `ETHICS.md`) and made the **cache** the source of reproducibility: each keyframe is generated once and reused until its prompt changes. The storyboard seed is kept as a label only, and the log records `seed_sent: false`. The Leonardo models that do take a seed were not used, because they are not Apache 2.0 (EXPERIMENTS.md E4).
+
+**Status:** Closed (worked around).
 
 ---
 
@@ -204,7 +206,9 @@ The free tier allows 10 TTS requests per day. Earlier that same quota day, `runs
 3. The script stopped after the first refusal instead of sending all 9 requests, so no extra quota was wasted. This behaviour was designed in (#8).
 
 **What fixed it:**
-Pending. Plan: wait for the quota reset at 11:00 EAT and regenerate all 9 lines in one run (9 of the 10 daily requests; run `smoke_test.py --skip-tts` that day so it uses none). If quota is still short, draft a rough cut with an open Amharic TTS model and replace it with Gemini TTS after the next reset. Update this entry with what actually happened.
+Waited for the quota reset at 11:00 EAT on 26 Nov, then generated all 9 lines in one run: 9 requests between 11:01 and 11:05 EAT, all successful (`runs.jsonl`, stage `narration`). Two of those lines then turned out to have the style instruction read aloud: see #12 and F2/F3.
+
+**Status:** Fixed.
 
 **What I learned:**
 - On free tiers, the binding limit for speech is requests per day, not cost.
@@ -301,16 +305,36 @@ the API returned "success" for both broken files.
 **Found by:** first audience test. All testers mentioned a "disturbing glitch sound" between lines.
 **Measured:** a ~0.15–0.2 s full-scale noise burst (clipping, peak ~1.25) at the end of every
 narration file, e.g. 8.45–8.62 s at the end of s01. The music bed was 40× quieter.
-**Cause:** [what Claude Code finds, e.g. "WAV header declared wrong size / extra bytes at end"]
-**Fix:** [what it changed] + 20 ms fades on every line + an automatic check on peak levels at
+**Cause:** Gemini TTS returns raw PCM followed by a 7,664-byte C2PA provenance manifest. The manifest was written into the WAV as if it were audio, so it played as a burst of noise at the end of every line (#13).
+**Fix:** `audio.py` splits the manifest off and stores it in its own WAV chunk (provenance kept, not stripped), and all 11 existing files were repaired + 20 ms fades on every line + an automatic check on peak levels at
 line ends, so this can't come back silently.
 **What I learned:** I didn't notice it on laptop speakers; testers did on phones. Test on the
 device the audience uses, and check audio levels automatically, not only by ear.
 
+## F5: Kaggle GPU queue held up video generation
+**What broke:** at 14:34 EAT on 26 Nov, the interactive Kaggle notebook session asking for a T4 sat in the queue at **position 801**. A first committed run of the notebook (Version #1) was cancelled, because the interactive session already held the account's only GPU slot.
+**What I tried:** stopped the duplicate session and kept a single notebook, so only one GPU request was waiting.
+**What fixed it:** the GPU became available at about 17:00 EAT, about 2.5 hours later. Meanwhile, the film was made independent of the queue: `shots.py` has a Ken Burns fallback for every shot, so the film builds with or without Wan clips, and Wan was limited to 3 priority shots.
+**What I learned:** on free GPUs, the queue can take longer than the run itself. Always keep a CPU fallback so the deadline never depends on the queue.
+
+## F6: Wan 2.2 out of memory on a T4
+**What broke:** Wan 2.2 TI2V-5B with these settings ran out of GPU memory on all 3 shots (s07, s08, s01) at the first sampling step:
+- 832×480, 121 frames (5 s), 30 steps;
+- fp16, T5 on the CPU, model offload on.
+
+`CUDA out of memory. Tried to allocate 142.00 MiB`, on a T4 with 14.56 GiB. The log recorded peaks of 15.33–15.40 GB, and each attempt took about 250 s (246.6–253.8 s, including model load) before failing.
+**What I tried:** kept every setting and reduced only the frame count: 121 → 49 frames (2.04 s).
+**What fixed it:** at 49 frames all 3 shots succeeded:
+- **Peak memory:** 14.51–14.74 GB.
+- **Time per clip:** 686–695 s (GPU 683–692 s), plus 213–232 s of model load (EXPERIMENTS.md E11).
+
+`shots.py` extends each 2 s clip to fill its shot by trimming, slowing and ping-ponging it (ARCHITECTURE.md §5). The three failed attempts are logged in `runs.jsonl` (stage `video`).
+**What I learned:** on 16 GB, frames × resolution decides whether video is possible at all, before quality is even a question.
+
 ## F8: ACE-Step crashed on start: matplotlib backend from the notebook
 **What happened:** ace_run.py failed while importing ("Key backend: 'module://matplotlib_inline.backend_inline' is not a valid value"), so no music was generated.
 **Why:** the script runs in its own environment but inherited the notebook's MPLBACKEND setting, which points to a package that environment doesn't have.
-**Fix:** set MPLBACKEND=Agg for the script. [Result: 3 candidates generated in X s]
+**Fix:** set MPLBACKEND=Agg for the script. Result: 3 candidates of 90 s were generated (generation time not logged; see COSTS.md §2).
 **What I learned:** a subprocess inherits the notebook's environment variables, including ones that only make sense inside the notebook.
 ## F9: Clean-clone test: the first clone rebuilt the film
 **What broke:** two things.

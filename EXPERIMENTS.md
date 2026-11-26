@@ -46,7 +46,7 @@ Each entry is **hypothesis → change → result → decision**. Numbers come fr
 ## E6: Where to cut the leaked preamble?
 **Hypothesis:** cutting at the end of the first pause (found with `silencedetect`) removes the English and keeps all the Amharic.
 **Change:** first cut s02 at 3.2 s, then at the start of the Amharic. Cut s06 the same way.
-**Result:** a 3.2 s cut on s02 still kept the last fraction of the English and the pause. The final cut removes about 5.0 s from s02 (14.9 → 9.9 s) and 3.3 s from s06 (13.7 → 10.4 s), and both start on the Amharic. [CHECK by ear that no English and no Amharic syllable is cut.]
+**Result:** a 3.2 s cut on s02 still kept the last fraction of the English and the pause. The final cut removes about 5.0 s from s02 (14.9 → 9.9 s) and 3.3 s from s06 (13.7 → 10.4 s), and both start on the Amharic. Checked afterwards with `silencedetect`: both trimmed files still start with a short sound before a ~1.3–1.5 s pause (s02: 0.07 s at -19 dB, speech from 1.53 s; s06: 0.21 s at -12.6 dB, speech from 1.51 s), and by ear a leftover English sound or cut-off syllable is audible at the start of both lines. This is the "weird sound" testers heard at 0:08 and 0:43 (DESIGN.md, Test 2).
 **Decision:** use the trimmed copies (`s02_trimmed.wav`, `s06_trimmed.wav`). `narration.py` picks a trimmed copy when it exists. Limitation: the cut point is not yet stored in `storyboard.json`, so it is not regenerated automatically.
 
 ## E7: Should the pipeline retry quota errors?
@@ -65,14 +65,14 @@ Each entry is **hypothesis → change → result → decision**. Numbers come fr
 **Problem:** in the man-version of s09, Dad stood in the right foreground with his head cut off by the frame, in a uniform-like outfit, not washing the car.
 **Hypothesis:** the prompt didn't say where each person stands, so the model chose its own layout.
 **Change:** rewrote s09 as a layered layout: foreground centre, me crouching beside Jack; background right, Dad washing the white Corolla with a sponge, smiling, "his whole body and face visible"; camera "wide shot, eye level, static". s09 was regenerated 7 times between 13:50 and 14:07 EAT (`keyframe`, 2.8–4.3 s each).
-**Result:** [CHECK s09.png and fill in: is Dad in the background, washing the car, face visible? How many of the 7 attempts were usable?]
-**Decision:** [e.g. kept attempt N]. Positional words (foreground/background, left/right) work better than describing people in one list.
+**Result:** Dad is in the background right, smiling, with his face visible and a sponge in his hand, but no car is in the frame, so he is not shown washing it. Only the final image was kept (each regeneration overwrote the previous one), so how many of the 7 attempts were usable can't be checked.
+**Decision:** kept the last attempt (the current `s09.png`): Dad's placement and visible face were right, though the car is missing. Positional words (foreground/background, left/right) work better than describing people in one list.
 
 ## E10: Does repeating the character description in every prompt keep Jack consistent?
 **Hypothesis:** putting the style block and Jack's full description ("mostly white coat with a faint cream tint, upright ears…") at the start of every prompt keeps him the same dog across 9 shots, even without seeds or a reference image.
 **Change:** `keyframes.py` prepends the style block and the descriptions of the characters in each shot. No reference image is sent (`reference_sent: null`): the Cloudflare FLUX endpoint used takes text only.
-**Result:** [CHECK all 9 keyframes: in how many is Jack white/cream with upright ears?] One clear failure was seen: an s09 version showed a tan, Akita-like dog with a dark muzzle despite the description.
-**Decision:** [e.g. "good enough for 8/9; s0X regenerated"]. Without seed or reference control, text alone gives *similar*, not identical, characters. A reference-image model or a LoRA would be the next step.
+**Result:** Jack appears in 7 of the 9 keyframes (s02 and s04 have no dog) and is white/cream in all 7; s03, s05 and s06 are a warmer cream with tan shading. His ears are clearly upright in s01, s03, s06, s07 and s09, and can't be seen in s05 (close-up) or s08 (head held in hands). s09 looks like a different, fluffier, spitz-like breed. One earlier failure was seen: an s09 version showed a tan, Akita-like dog with a dark muzzle despite the description.
+**Decision:** good enough for 7/7 on colour; s09's coat is the weakest match, kept because Dad is placed correctly. Without seed or reference control, text alone gives *similar*, not identical, characters. A reference-image model or a LoRA would be the next step.
 
 ## E11: How long a Wan 2.2 clip fits on a free Kaggle T4?
 **Hypothesis:** with the memory savers on (DiT in fp16, T5 on the CPU, offload before VAE decode), a 5 s clip (121 frames) at 832×480 fits in a T4's 14.56 GiB.
@@ -89,25 +89,6 @@ Model load took 213–232 s on top.
 
 ## E12: Choosing the score from 3 ACE-Step candidates
 **Hypothesis:** a quiet, slow candidate without a strong melody will leave the most room for the Amharic narration.
-**Change:** generated 3 instrumental candidates (90 s each) with the same caption ("gentle, warm acoustic instrumental with plucked krar-like strings and soft piano…"), 72 bpm, D major, different seeds ([seeds from runs_music.jsonl]). Listened to each at low volume under the narration.
+**Change:** generated 3 instrumental candidates (90 s each) with the same caption ("gentle, warm acoustic instrumental with plucked krar-like strings and soft piano…"), 72 bpm, D major, different seeds (seeds not logged (the Colab log was not downloaded; see COSTS.md §2)). Listened to each at low volume under the narration.
 **Result:** chose **candidate_1**: soft and warm, no drums, and the voice stays clear over it. candidate_2's melody was too low to hear; candidate_3 was too energetic for the mood and competed with the voice.
 **Decision:** candidate_1 is the score; it is ducked under the narration in assembly.
-
-
-<!-- ## E: TTS prompt format: does a shorter instruction stop the model reading it aloud?
-**Hypothesis:** a short "Say in a … voice:" prefix with the text on its own line will stop the instruction leaking into the audio.
-**Change:** old template → new template, same voice (Kore), same text, shots s02 and s06 only.
-**Result:** No. Both lines still began with a spoken preamble, then a pause, then the Amharic. Lengths: s02 17.7 s → 13.5 s, s06 16.5 s → 11.7 s (v1 → v2 template); speech, a pause, then the line in both (ffmpeg `silencedetect`). The preamble was cut with FFmpeg (`-ss 3.3`) into `s02_trimmed.wav` (10.2 s) and `s06_trimmed.wav` (10.7 s); each still opens with a ~1.3–1.5 s pause. Cost: 2 TTS requests.
-
-## E: Owner appeared as a woman in s09: does an explicit gender in the character description fix it?
-**Hypothesis:** the model guessed the gender because the owner's description / s09 prompt didn't state it.
-**Change (try 1):** added "a young Ethiopian man…" to the owner character and "owner" to s09's characters_in_shot. Same seed (50909).
-**Result:** fixed on the first try. s09 now shows a young man. Everything else in the frame (dog, yard, light) stayed almost the same, because the seed was fixed.
-**Conclusion:** the owner's description was never reaching the s09 prompt, so the model guessed. Neutral words like "owner" don't carry gender; the description must state it.
-
-## E: Choosing the score from 3 ACE-Step candidates
-**Hypothesis:** a quiet, slow candidate without a strong melody will leave the most room for the Amharic narration.
-**Change:** generated 3 instrumental candidates with the same caption, bpm and key, different seeds ([seed 1], [seed 2], [seed 3]). Listened to each at low volume under the narration.
-**Result:** chose candidate_1 because it's soft and warm, no drums, the voice stays clear over it.
-candidate_2: melody too low, not hearable.
-candidate_3: mood too energetic for a happy reunion and it competed with the voice. -->
