@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import os
 import sys
 import time
 from pathlib import Path
@@ -32,7 +31,7 @@ SMOKE_DIR = common.OUTPUTS_DIR / "smoke"
 TEXT_PROMPT = "Reply with the single word OK."
 TTS_TEXT = "ጃክ በየምሽቱ በግቢያችን ውስጥ ይጠብቀኛል።"  # "Jack waits for me in our yard every evening."
 TTS_VOICE = "Kore"
-TTS_DAILY_LIMIT = int(os.environ.get("GEMINI_TTS_DAILY_LIMIT", "10"))
+TTS_DAILY_LIMIT = common.tts_daily_limit()  # shared with narration.py
 IMAGE_PROMPT = "A white dog lying on a concrete yard in warm late-afternoon light, soft and natural"
 IMAGE_STEPS = 4
 # No seed: @cf/black-forest-labs/flux-1-schnell rejects one, and FLUX.2 klein accepts
@@ -44,6 +43,7 @@ TTS_SAMPLE_RATE = 24000
 
 def gemini_text(client, model: str) -> str:
     resp = client.models.generate_content(model=model, contents=TEXT_PROMPT)
+    common.record_usage(resp)
     reply = (resp.text or "").strip()
     if not reply:
         raise RuntimeError("empty reply")
@@ -69,6 +69,7 @@ def gemini_tts(client, model: str) -> str:
 
     # PCM followed by a C2PA provenance chunk: keep the chunk out of the sound (audio.py).
     pcm, c2pa = audio.split_c2pa(data)
+    common.record_usage(resp, audio_s=round(len(pcm) / (2 * TTS_SAMPLE_RATE), 2))
     path = SMOKE_DIR / "tts.wav"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(audio.tts_to_wav(data, TTS_SAMPLE_RATE))

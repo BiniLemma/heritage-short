@@ -50,7 +50,7 @@ import validate  # noqa: E402
 STAGE = "narration"
 VOICE = "Kore"
 SAMPLE_RATE = 24000  # Gemini TTS returns 16-bit mono PCM at 24 kHz
-DAILY_LIMIT = int(os.environ.get("GEMINI_TTS_DAILY_LIMIT", "10"))
+DAILY_LIMIT = common.tts_daily_limit()  # shared with smoke_test.py; warns above the documented 10
 MIN_INTERVAL_S = 21.0  # free tier allows 3 TTS requests a minute
 TIGHT_S = 0.8  # less spare time than this leaves no breathing room between lines
 OUTLIER_RATIO = 1.5  # seconds-per-character this many times the others' average is suspicious
@@ -100,6 +100,8 @@ def synthesize(client, model: str, text: str) -> bytes:
     if not data:
         raise RuntimeError("TTS returned no audio")
     # The bytes are PCM followed by a C2PA provenance chunk; keep the chunk out of the sound.
+    pcm, _ = audio.split_c2pa(data)
+    common.record_usage(resp, audio_s=round(len(pcm) / (2 * SAMPLE_RATE), 2))  # tokens + audio length
     return audio.tts_to_wav(data, SAMPLE_RATE)
 
 
@@ -249,7 +251,7 @@ def generate(storyboard: dict, force: bool, only: set[str] | None = None) -> dic
         if last_call and wait > 0:
             time.sleep(wait)
         client = client or common.gemini_client(api_version="v1beta", timeout_s=60)
-        params = {**base, "prompt_template": PROMPT_VERSION}
+        params = {**base, "prompt_template": PROMPT_VERSION, "quota_used_before": used, "quota_limit": DAILY_LIMIT}
         try:
             audio = common.logged_call(STAGE, sid, model, params, None, lambda: synthesize(client, model, text))
         except Exception as e:

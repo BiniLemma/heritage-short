@@ -94,6 +94,25 @@ Model load took 213–232 s on top.
 **Decision:** candidate_1 is the score; it is ducked under the narration in assembly.
 
 
+## Test 2: near-final cut, 26 Nov, ~20:45
+
+**Who:** Abrham, Tekleab, Nati (sent the vertical 9:16 version on [WhatsApp])
+**What they said:**
+- A weird sound at 0:08–0:09 and again at 0:43–0:44.
+- The Amharic pronunciation was wrong at 0:48–0:50 ([እያለቀሰ] and [ወደ_እኔ]).
+
+
+**What I found:** both sounds are exactly where s02 and s06 begin, the only two lines whose
+leaked English preamble I had cut by hand. 0:48–0:50 is ~5 s into s06.
+
+**What changed because of it:**
+- Trim points for s02 and s06 moved into storyboard.json (narration_trim_start_s) and applied by
+  the pipeline with a 30 ms fade-in, replacing the hand-cut files. [result: sound gone?]
+- s06: "[እያለቀሰ] and [ወደ_እኔ]" → "[እያለቀሰ] and [ወደ_እኔ]" [regenerated].
+
+**Compared with test 1:** the glitch at the end of every line (test 1) is gone; what remained was
+only at the two hand-edited lines, which shows that hand edits outside the pipeline caused it.
+
 
 
 

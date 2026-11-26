@@ -61,7 +61,26 @@ def music_stage() -> int:
     print(f"Using cached track {track.relative_to(ROOT)}: {music_s:.1f}s for a {film_s:.1f}s film")
     if music_s < film_s:
         print(f"warning: the track is {film_s - music_s:.1f}s shorter than the film; the end will be silent")
+    if not music_logged(track.name):
+        print(f"warning: runs.jsonl has no log line for {track.name}, so its GPU time is missing from "
+              f"COSTS.md. Run: python pipeline/merge_logs.py (reads the record stored in the WAV or "
+              f"a downloaded runs_music.jsonl)")
     return 0
+
+
+def music_logged(file_name: str) -> bool:
+    import json
+    log = ROOT / "runs.jsonl"
+    if not log.is_file():
+        return False
+    for line in log.read_text(encoding="utf-8").splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("stage") == "music" and (r.get("parameters") or {}).get("file") == file_name:
+            return True
+    return False
 
 
 def main() -> None:

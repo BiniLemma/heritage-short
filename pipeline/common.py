@@ -28,6 +28,7 @@ import random
 import re
 import sys
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, TypeVar
@@ -67,6 +68,14 @@ def _secret_values() -> set[str]:
     return {v for v in values if len(v) >= _MIN_SECRET_LEN}
 
 
+def _secret_field(key: Any, value: Any) -> bool:
+    """A dict field to hide by its name. Token *counts* (e.g. output_tokens: 250) are usage, not secrets."""
+    if not isinstance(key, str) or not _SECRET_NAME.search(key):
+        return False
+    is_count = isinstance(value, int) and not isinstance(value, bool) and key.lower().endswith("tokens")
+    return not is_count
+
+
 def redact(value: Any) -> Any:
     """Recursively replace secret values (and secret-named dict fields) with '***'."""
     secrets = _secret_values()
@@ -77,7 +86,7 @@ def redact(value: Any) -> Any:
                 v = v.replace(s, "***")
             return v
         if isinstance(v, dict):
-            return {k: "***" if isinstance(k, str) and _SECRET_NAME.search(k) else scrub(x) for k, x in v.items()}
+            return {k: "***" if _secret_field(k, x) else scrub(x) for k, x in v.items()}
         if isinstance(v, (list, tuple)):
             return [scrub(x) for x in v]
         return v
@@ -382,6 +391,59 @@ def requests_since_reset(model: str, now: datetime | None = None) -> int:
 
 # --------------------------------------------------------------------------- logged calls and fallback
 
+# --------------------------------------------------------------------------- usage + TTS budget
+_USAGE: ContextVar[dict | None] = ContextVar("usage", default=None)
+
+
+def record_usage(resp: Any = None, **extra: Any) -> None:
+    """Called inside a logged_call: keep the provider's own usage figures for the log line.
+
+    From a Gemini response it takes usage_metadata (prompt / output / total tokens, with the
+    output modality, e.g. AUDIO for TTS). `extra` adds measured values such as audio_s.
+    Outside a logged_call it does nothing.
+    """
+    usage = _USAGE.get()
+    if usage is None:
+        return
+    meta = getattr(resp, "usage_metadata", None)
+    if meta is not None:
+        for key, field in (("prompt_tokens", "prompt_token_count"), ("output_tokens", "candidates_token_count"),
+                           ("thinking_tokens", "thoughts_token_count"), ("total_tokens", "total_token_count")):
+            value = getattr(meta, field, None)
+            if value is not None:
+                usage[key] = value
+        details = getattr(meta, "candidates_tokens_details", None) or []
+        modalities = {str(getattr(d, "modality", "")).split(".")[-1]: getattr(d, "token_count", None) for d in details}
+        if modalities:
+            usage["output_by_modality"] = modalities
+    usage.update(extra)
+
+
+TTS_DOCUMENTED_DAILY_LIMIT = 10  # Gemini TTS free tier, requests per Pacific-time day
+_warned_tts_limit = False
+
+
+def tts_daily_limit() -> int:
+    """The TTS budget every script shares (GEMINI_TTS_DAILY_LIMIT, default 10).
+
+    Google has accepted more than 10 on some days (COSTS.md), but that is not documented and
+    can stop at any time, so a higher setting is allowed only with a warning.
+    """
+    global _warned_tts_limit
+    limit = int(os.environ.get("GEMINI_TTS_DAILY_LIMIT", str(TTS_DOCUMENTED_DAILY_LIMIT)))
+    if limit > TTS_DOCUMENTED_DAILY_LIMIT and not _warned_tts_limit:
+        print(f"warning: GEMINI_TTS_DAILY_LIMIT={limit} is above the documented free tier of "
+              f"{TTS_DOCUMENTED_DAILY_LIMIT}/day; requests past {TTS_DOCUMENTED_DAILY_LIMIT} may be refused or billed",
+              file=sys.stderr)
+        _warned_tts_limit = True
+    return limit
+
+
+def tts_budget(model: str) -> tuple[int, int]:
+    """(requests that reached Google since the last reset, daily limit). Use before every TTS call."""
+    return requests_since_reset(model), tts_daily_limit()
+
+
 def logged_call(
     stage: str,
     shot_id: str | None,
@@ -396,10 +458,16 @@ def logged_call(
 ) -> T:
     """Run fn() with retries and write one runs.jsonl line per attempt (failed or successful)."""
     started = [time.perf_counter()]
+    usage: dict = {}
 
     def attempt() -> T:
         started[0] = time.perf_counter()
-        return fn()
+        usage.clear()
+        token = _USAGE.set(usage)
+        try:
+            return fn()
+        finally:
+            _USAGE.reset(token)
 
     def log_failure(n: int, e: Exception) -> None:
         log_call(stage, shot_id, model, {**params, "attempt": n}, seed,
@@ -407,7 +475,8 @@ def logged_call(
 
     result = retry(attempt, attempts=attempts, should_retry=should_retry, on_error=log_failure,
                    what=f"{stage} {shot_id or ''} {model}".strip())
-    log_call(stage, shot_id, model, params, seed, time.perf_counter() - started[0], cost_usd=cost_usd)
+    log_call(stage, shot_id, model, {**params, **({"usage": dict(usage)} if usage else {})}, seed,
+             time.perf_counter() - started[0], cost_usd=cost_usd)
     return result
 
 
