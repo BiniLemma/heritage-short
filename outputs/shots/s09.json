@@ -1,0 +1,14 @@
+{
+  "cache_key": "6ec680122766027e",
+  "source": "outputs\\keyframes\\s09.png",
+  "move": "pan",
+  "zoom": 0.12,
+  "supersample": 4,
+  "kind": "ken_burns",
+  "duration_s": 12.0,
+  "frames": 288,
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "encode": "-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -an"
+}

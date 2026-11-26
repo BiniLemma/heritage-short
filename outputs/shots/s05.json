@@ -1,0 +1,14 @@
+{
+  "cache_key": "103ffa59a5e6d0f8",
+  "source": "outputs\\keyframes\\s05.png",
+  "move": "zoom_out",
+  "zoom": 0.12,
+  "supersample": 4,
+  "kind": "ken_burns",
+  "duration_s": 8.4,
+  "frames": 202,
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "encode": "-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -an"
+}

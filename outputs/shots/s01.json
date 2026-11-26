@@ -1,0 +1,18 @@
+{
+  "cache_key": "5dfdbfe71ec93930",
+  "source": "outputs\\clips\\s01.mp4",
+  "trim_s": 0.3,
+  "max_slow": 2.0,
+  "start_s": 0.3,
+  "end_s": 1.742,
+  "usable_s": 1.442,
+  "slow": 2.0,
+  "passes": 4,
+  "kind": "wan_clip",
+  "duration_s": 8.9,
+  "frames": 214,
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "encode": "-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -an"
+}
