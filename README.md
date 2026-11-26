@@ -162,4 +162,3 @@ repository from my instructions:
 - diagnosing failures (for example, the provenance chunk played as noise, FAILURES.md #13);
 - drafting documentation, which I reviewed and edited.
 
-Commits it wrote are marked `Co-Authored-By: Claude`.
