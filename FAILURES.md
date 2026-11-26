@@ -306,3 +306,9 @@ narration file, e.g. 8.45–8.62 s at the end of s01. The music bed was 40× qui
 line ends, so this can't come back silently.
 **What I learned:** I didn't notice it on laptop speakers; testers did on phones. Test on the
 device the audience uses, and check audio levels automatically, not only by ear.
+
+## F8: ACE-Step crashed on start: matplotlib backend from the notebook
+**What happened:** ace_run.py failed while importing ("Key backend: 'module://matplotlib_inline.backend_inline' is not a valid value"), so no music was generated.
+**Why:** the script runs in its own environment but inherited the notebook's MPLBACKEND setting, which points to a package that environment doesn't have.
+**Fix:** set MPLBACKEND=Agg for the script. [Result: 3 candidates generated in X s]
+**What I learned:** a subprocess inherits the notebook's environment variables, including ones that only make sense inside the notebook.
