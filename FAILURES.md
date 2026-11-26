@@ -17,6 +17,7 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 | 9 | [Google's TTS quota count does not match its stated limit](#9-googles-tts-quota-count-does-not-match-its-stated-limit) | Open (handled) |
 | 10 | [Minor tooling failures](#10-minor-tooling-failures) | Fixed |
 | 11 | [TTS daily quota ran out before narration was made](#11-tts-daily-quota-ran-out-before-narration-was-made) | Open (waiting for reset) |
+| 12 | [TTS spoke the style instruction aloud](#12-tts-spoke-the-style-instruction-aloud) | Partly fixed |
 
 ---
 
@@ -151,7 +152,7 @@ Status: **Fixed**, **Partly fixed** (worked around, something still to check) or
 **What fixed it:**
 - `is_transient()` no longer retries a per-day 429, or any 429 asking for more than 60 s. A per-minute 429 is retried after the wait the server asks for (tested: it waited 23 s, then succeeded).
 - Quota errors are shortened to one readable line, e.g. `QuotaExceeded: free-tier limit of 10 requests per day reached for gemini-3.8-flash-tts; retry in 9.3h`.
-- `common.calls_today(model)` counts successful calls in `runs.jsonl` since midnight Pacific. The smoke test skips TTS when today's count reaches `GEMINI_TTS_DAILY_LIMIT` (default 10), and `--skip-tts` saves quota on purpose.
+- `common.requests_since_reset(model)` counts requests in `runs.jsonl` since the last midnight `America/Los_Angeles` (via `zoneinfo`). The smoke test and `narration.py` stop when it reaches `GEMINI_TTS_DAILY_LIMIT` (default 10), and `--skip-tts` saves quota on purpose. (First version, `calls_today`, counted only successful calls; from 26 Nov it counts every request that reached Google, including refusals and server errors, and skips cached lines and requests that never connected. Both scripts print the next reset in local time.)
 - All pipeline calls go through `common.logged_call()`, which logs every failed attempt.
 - Added `tzdata` to `requirements.txt`: Windows Python has no built-in time-zone data, so Pacific time could not be worked out without it.
 
@@ -209,3 +210,58 @@ Pending. Plan: wait for the quota reset at 11:00 EAT and regenerate all 9 lines 
 - Every test call spends the same quota as the real run, so smoke tests should use one short line only.
 - Caching matters: once the 9 lines exist, changing one line costs one request, not nine.
 - Next time: generate narration early in the day, and count remaining quota before a batch.
+
+## F2: The script's own quota guard blocked narration after Google's quota had reset
+
+**When:** 26 Nov 2026, ~10:50 EAT
+**Stage:** narration
+
+**What happened:** narration.py refused to call TTS ("budget: 14/10 TTS requests used today"),
+even though Google's daily quota resets at 11:00 EAT.
+
+**Why:** the guard counted requests per local (Nairobi) calendar day. Google's free-tier day
+runs midnight to midnight Pacific time. Last night's 14 requests (00:00–02:30 EAT) were on the
+same Nairobi date, so the guard counted them against "today".
+
+**What I tried:** reran the script several times; same result each time. No requests were
+sent, so no quota was wasted.
+
+**Fix:** ran once with GEMINI_TTS_DAILY_LIMIT=30 after 11:00 EAT. Then changed the guard
+to count requests since the last midnight Pacific time, and only those that reached Google.
+
+**What I learned:** a quota guard has to use the provider's definition of "a day",
+not mine. Time zones matter when the provider is in another country.
+
+---
+
+## 12. TTS spoke the style instruction aloud
+
+*26 Nov 2026 · `pipeline/narration.py` · `gemini-3.8-flash-tts`*
+
+**What broke:** In the first full narration run (11:01 EAT), s02 and s06 began with the English instruction "Read aloud in the voice of a warm, calm, unhurried storyteller" before the Amharic. Their audio was about twice as long as their text: s02 17.7 s in a 9 s shot, s06 16.5 s in an 8 s shot. Total narration 97.7 s for 80 s of film.
+
+**What I tried:** Compared seconds per spoken character across lines: s02 and s06 were 0.385 and 0.376 s/char against about 0.237 for the rest (1.6×), which separates them from lines that are merely long (s07, s09 run over at a normal rate).
+
+**What fixed it:**
+- **Prompt:** new template v2, the short form `Say in a warm, calm, unhurried voice:` followed by a new line and only the Amharic. Templates are versioned in `narration.py` (v1 kept for the record), and every `runs.jsonl` line and `<shot_id>.json` records which one made the audio. A system instruction was not used: whether TTS models accept one is unverified, and testing it would cost a request from the 10-a-day quota.
+- **Cache:** the cache key now covers only what the audio must contain (line, voice, model, sample rate), not the prompt wording, so changing the template does not throw away the 7 good lines. Older `<shot_id>.json` files are still recognised.
+- **`--only s02,s06`** regenerates just the listed shots, ignoring their cache, and leaves every other shot untouched.
+- **Warning:** after each run, any line slower than 1.5× the other lines' average seconds per character is flagged with a suggestion to listen and use `--only`. On the real audio it flags exactly s02 and s06.
+
+**Update, 11:28 EAT:** s02 regenerated with v2 (`--only s02`, the day's last TTS request) came back 13.5 s: speech 0–3.4 s, a 1.5 s silence, then about 8 s of Amharic, the same preamble-pause-line pattern, so v2 apparently did not stop the model speaking the instruction (inferred from `silencedetect`; confirm by ear). Workaround: cut the preamble with ffmpeg (`-ss 4.7` starts at the Amharic; a first cut at 3.2 s kept the instruction's last fraction and the pause). The trimmed file is not yet used by the pipeline. Next idea: a system instruction, or no style instruction at all, tested on one line after the quota reset.
+
+**Still to do:** Regenerate s06 with v2 (1 TTS request), after deciding whether v2 is worth it given s02. Even at a normal speaking rate both are expected to run about 2 s over their shots, as are s07 and s09, so the narration still needs trimming or the "unhurried" style dropping.
+
+## F3: TTS read the style instruction aloud on 2 of 9 lines
+
+**Stage:** narration · **Shots:** s02, s06
+**What happened:** the audio for s02 and s06 started with the English instruction
+"Read aloud in the voice of a warm, calm unhurried storyteller", then the Amharic line.
+The other 7 lines were correct.
+**Why:** the style instruction and the line to speak were sent as one text, and the model
+sometimes treats the instruction as part of the script.
+**What I tried / fix:** changed the prompt to a short "Say in a warm, calm, unhurried
+voice:" prefix with the Amharic on its own line, and regenerated only the 2 bad shots
+(--only) to save daily quota. Added a duration check that flags suspiciously long audio.
+**What I learned:** generated audio has to be listened to or checked automatically;
+the API returned "success" for both broken files.

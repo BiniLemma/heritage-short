@@ -136,8 +136,9 @@ def main() -> None:
             stage="smoke_text", shot_id=None, params={"prompt": TEXT_PROMPT})),
     ]
 
-    used = common.calls_today(tts_model)
-    budget = f"{used}/{TTS_DAILY_LIMIT} TTS requests used today (by runs.jsonl, resets midnight Pacific)"
+    used = common.requests_since_reset(tts_model)
+    budget = (f"{used}/{TTS_DAILY_LIMIT} TTS requests reached Google since the last reset; "
+              f"next reset {common.describe_next_reset()}")
     if args.skip_tts or used >= TTS_DAILY_LIMIT:
         reason = "--skip-tts" if args.skip_tts else "daily budget used up"
         print(f"SKIP  smoke_tts    {tts_model}  ({reason}; {budget})")
@@ -145,7 +146,7 @@ def main() -> None:
         results.append(report("smoke_tts", lambda: (tts_model, common.logged_call(
             "smoke_tts", None, tts_model, {"text": TTS_TEXT, "voice": TTS_VOICE}, None,
             lambda: gemini_tts(tts_client, tts_model)))))
-        print(f"      {common.calls_today(tts_model)}/{TTS_DAILY_LIMIT} TTS requests used today")
+        print(f"      {common.requests_since_reset(tts_model)}/{TTS_DAILY_LIMIT} TTS requests since the last reset")
 
     results.append(report("smoke_image", lambda: (image_model, common.logged_call(
         "smoke_image", None, image_model, image_params, None,

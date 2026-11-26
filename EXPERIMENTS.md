@@ -1,0 +1,4 @@
+## E: TTS prompt format: does a shorter instruction stop the model reading it aloud?
+**Hypothesis:** a short "Say in a … voice:" prefix with the text on its own line will stop the instruction leaking into the audio.
+**Change:** old template → new template, same voice (Kore), same text, shots s02 and s06 only.
+**Result:** No. Both lines still began with a spoken preamble, then a pause, then the Amharic. Lengths: s02 17.7 s → 13.5 s, s06 16.5 s → 11.7 s (v1 → v2 template); speech, a pause, then the line in both (ffmpeg `silencedetect`). The preamble was cut with FFmpeg (`-ss 3.3`) into `s02_trimmed.wav` (10.2 s) and `s06_trimmed.wav` (10.7 s); each still opens with a ~1.3–1.5 s pause. Cost: 2 TTS requests.

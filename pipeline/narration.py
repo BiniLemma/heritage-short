@@ -1,17 +1,26 @@
 """Generate narration audio for every shot with Gemini TTS, then report its timing.
 
 Usage:
-    python pipeline/narration.py [storyboard.json] [--force]
+    python pipeline/narration.py [storyboard.json] [--force | --only s02,s06]
 
-For each shot with narration, writes outputs/narration/<shot_id>.wav. A line is only sent
-to TTS again if its inputs changed (text, style, voice, model); the inputs' hash is kept
-beside the audio in <shot_id>.json. --force regenerates everything.
+For each shot with narration, writes outputs/narration/<shot_id>.wav, plus <shot_id>.json
+recording what made it. A line is only sent to TTS again if the line itself changed
+(text, voice, model, sample rate). Changing the prompt template does not regenerate
+existing audio: use --only to redo specific shots, or --force to redo all of them.
 
-Every call is logged to runs.jsonl ("cached" when skipped). The free tier allows about
-10 TTS requests a day and 3 a minute, so calls are spaced out and the run stops before
-going over today's budget (GEMINI_TTS_DAILY_LIMIT, default 10); rerun after midnight
-Pacific to finish. Afterwards each file is measured with ffprobe and a table compares
-planned shot length with actual audio length.
+    --force          regenerate every line
+    --only s02,s06   regenerate only these shots, ignoring their cache; other shots are
+                     left as they are (not generated even if missing)
+
+Every call is logged to runs.jsonl ("cached" when skipped) with the prompt template
+version. The free tier allows about 10 TTS requests a day and 3 a minute, so calls are
+spaced out and the run stops before going over the budget (GEMINI_TTS_DAILY_LIMIT,
+default 10) counted since midnight Pacific.
+
+Afterwards each file is measured with ffprobe and a table compares planned shot length
+with actual audio length. A line whose audio is far longer than its text suggests
+(more than 1.5x the other lines' seconds per character) gets a warning: that is how the
+model reading the style instruction aloud shows up.
 
 Exit status: 0 if every line has audio that fits its shot, 1 otherwise.
 """
@@ -36,19 +45,39 @@ import common  # noqa: E402
 import validate  # noqa: E402
 
 STAGE = "narration"
-STYLE = "warm, calm, unhurried storyteller"
 VOICE = "Kore"
 SAMPLE_RATE = 24000  # Gemini TTS returns 16-bit mono PCM at 24 kHz
 DAILY_LIMIT = int(os.environ.get("GEMINI_TTS_DAILY_LIMIT", "10"))
 MIN_INTERVAL_S = 21.0  # free tier allows 3 TTS requests a minute
 TIGHT_S = 0.8  # less spare time than this leaves no breathing room between lines
+OUTLIER_RATIO = 1.5  # seconds-per-character this many times the others' average is suspicious
+
+# Gemini TTS takes its style as a plain-language instruction before the text. Keep old
+# versions here so runs.jsonl and <shot_id>.json stay readable.
+PROMPT_TEMPLATES = {
+    # 25 Nov 2026. The model sometimes spoke this instruction aloud in English before the
+    # Amharic (s02, s06: audio about twice as long as the text). See FAILURES.md.
+    "v1": "Read aloud in the voice of a warm, calm, unhurried storyteller:\n{text}",
+    # 26 Nov 2026. Short "Say in a <style> voice:" form; only the Amharic follows the newline.
+    "v2": "Say in a warm, calm, unhurried voice:\n{text}",
+}
+PROMPT_VERSION = "v2"
 
 NARRATION_DIR = common.OUTPUTS_DIR / STAGE
 
 
-def tts_prompt(text: str) -> str:
-    """Gemini TTS takes its style as a natural-language instruction before the text."""
-    return f"Read aloud in the voice of a {STYLE}:\n{text}"
+def tts_prompt(text: str, version: str = PROMPT_VERSION) -> str:
+    return PROMPT_TEMPLATES[version].format(text=text)
+
+
+def line_key(text: str, model: str, voice: str = VOICE, sample_rate: int = SAMPLE_RATE) -> str:
+    """Cache key for one line: what the audio must contain, not how we asked for it.
+
+    The prompt template is deliberately left out, so improving the wording does not
+    throw away good audio. It is recorded in <shot_id>.json and runs.jsonl instead.
+    """
+    return common.cache_key(STAGE, prompt=text, seed=None, model=model,
+                            settings={"voice": voice, "sample_rate": sample_rate})
 
 
 def synthesize(client, model: str, text: str) -> bytes:
@@ -83,13 +112,39 @@ def atomic_write(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
+def read_meta(meta: Path) -> dict | None:
+    try:
+        return json.loads(meta.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+
+
 def is_cached(wav: Path, meta: Path, key: str) -> bool:
-    if not (wav.is_file() and wav.stat().st_size > 0 and meta.is_file()):
+    """Existing audio is valid if it was made from the same line, voice, model and rate.
+
+    The key is recomputed from the fields recorded in <shot_id>.json, so files written
+    before the key format changed (which hashed the whole prompt) are still recognised.
+    """
+    if not (wav.is_file() and wav.stat().st_size > 0):
+        return False
+    m = read_meta(meta)
+    if not m:
         return False
     try:
-        return json.loads(meta.read_text(encoding="utf-8")).get("cache_key") == key
-    except (ValueError, OSError):
+        return line_key(m["text"], m["model"], m["voice"], m["sample_rate"]) == key
+    except KeyError:
         return False
+
+
+def template_of(meta: Path) -> str | None:
+    """Prompt template version that made this audio; files from before versioning are v1."""
+    m = read_meta(meta)
+    return None if m is None else m.get("prompt_template", "v1")
+
+
+def speakable_chars(text: str) -> int:
+    """Letters and digits only: Ethiopic syllables count, spaces and ።፣፤፦«» do not."""
+    return sum(1 for c in text if c.isalnum())
 
 
 def ffprobe_duration(path: Path) -> float:
@@ -109,7 +164,23 @@ def load_storyboard(path: Path) -> dict:
     return storyboard
 
 
-def generate(storyboard: dict, force: bool) -> dict[str, str]:
+def parse_only(value: str | None, storyboard: dict) -> set[str] | None:
+    if value is None:
+        return None
+    ids = {s.strip() for s in value.split(",") if s.strip()}
+    shots = {s["id"]: s for s in storyboard["shots"]}
+    unknown = sorted(ids - shots.keys())
+    if unknown:
+        sys.exit(f"error: --only: unknown shot id(s): {', '.join(unknown)} (known: {', '.join(shots)})")
+    silent = sorted(i for i in ids if not shots[i]["narration"].strip())
+    if silent:
+        sys.exit(f"error: --only: shot(s) without narration: {', '.join(silent)}")
+    if not ids:
+        sys.exit("error: --only needs at least one shot id")
+    return ids
+
+
+def generate(storyboard: dict, force: bool, only: set[str] | None = None) -> dict[str, str]:
     """Make or reuse audio for every narrated shot. Returns {shot_id: status}."""
     model = common.get_secret("GEMINI_TTS_MODEL")
     client = None
@@ -134,20 +205,24 @@ def generate(storyboard: dict, force: bool) -> dict[str, str]:
             status[sid] = "silent"
             continue
 
-        settings = {"voice": VOICE, "style": STYLE, "sample_rate": SAMPLE_RATE}
-        key = common.cache_key(STAGE, prompt=tts_prompt(text), seed=None, model=model, settings=settings)
+        key = line_key(text, model)
         wav, meta = NARRATION_DIR / f"{sid}.wav", NARRATION_DIR / f"{sid}.json"
-        params = {"text": text, **settings}
+        base = {"text": text, "voice": VOICE, "sample_rate": SAMPLE_RATE}
+        regenerate = force or (only is not None and sid in only)
 
-        if not force and is_cached(wav, meta, key):
-            common.log_call(STAGE, sid, model, params, None, 0, status="cached")
+        if not regenerate and is_cached(wav, meta, key):
+            common.log_call(STAGE, sid, model, {**base, "prompt_template": template_of(meta)}, None, 0,
+                            status="cached")
             status[sid] = "cached"
-            print(f"  {sid}: cached")
+            print(f"  {sid}: cached ({template_of(meta)})")
+            continue
+        if only is not None and sid not in only:
+            status[sid] = not_made(sid, wav, meta, key, "not in --only")
             continue
 
-        used = common.calls_today(model)
+        used = common.requests_since_reset(model)
         if quota_hit or used >= DAILY_LIMIT:
-            why = "Google's daily quota" if quota_hit else f"budget: {used}/{DAILY_LIMIT} TTS requests used today"
+            why = "Google's daily quota" if quota_hit else f"budget: {used}/{DAILY_LIMIT} requests since reset"
             status[sid] = not_made(sid, wav, meta, key, why)
             continue
 
@@ -155,6 +230,7 @@ def generate(storyboard: dict, force: bool) -> dict[str, str]:
         if last_call and wait > 0:
             time.sleep(wait)
         client = client or common.gemini_client(api_version="v1beta", timeout_s=60)
+        params = {**base, "prompt_template": PROMPT_VERSION}
         try:
             audio = common.logged_call(STAGE, sid, model, params, None, lambda: synthesize(client, model, text))
         except Exception as e:
@@ -168,22 +244,24 @@ def generate(storyboard: dict, force: bool) -> dict[str, str]:
             last_call = time.monotonic()
 
         atomic_write(wav, audio)
-        atomic_write(meta, json.dumps({"cache_key": key, "model": model, **params}, ensure_ascii=False, indent=2).encode("utf-8"))
+        record = {"cache_key": key, "model": model, **params, "prompt": PROMPT_TEMPLATES[PROMPT_VERSION]}
+        atomic_write(meta, json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8"))
         status[sid] = "generated"
-        print(f"  {sid}: generated")
+        print(f"  {sid}: generated ({PROMPT_VERSION})")
 
     return status
 
 
-def report(storyboard: dict, status: dict[str, str]) -> bool:
-    """Print shot vs planned vs actual duration. Returns True if every line fits."""
+def report(storyboard: dict, status: dict[str, str]) -> tuple[bool, dict[str, float]]:
+    """Print shot vs planned vs actual duration. Returns (every line fits, {shot_id: seconds})."""
     print(f"\n{'shot':<6}{'planned':>9}{'audio':>9}{'spare':>8}  result")
     total_planned = total_audio = 0.0
     all_fit = True
+    durations: dict[str, float] = {}
     for shot in storyboard["shots"]:
         sid, planned = shot["id"], float(shot["duration_s"])
         total_planned += planned
-        wav = NARRATION_DIR / f"{sid}.wav"
+        wav, meta = NARRATION_DIR / f"{sid}.wav", NARRATION_DIR / f"{sid}.json"
         st = status.get(sid)
 
         if st == "silent":
@@ -191,11 +269,12 @@ def report(storyboard: dict, status: dict[str, str]) -> bool:
             continue
         if st not in ("generated", "cached", "stale") or not wav.is_file():
             all_fit = False
-            reason = "not generated (error)" if st == "error" else "not generated (daily TTS budget)"
+            reason = {"error": "not generated (error)", "not in --only": "not generated (not in --only)"}.get(
+                st, "not generated (daily TTS budget)")
             print(f"{sid:<6}{planned:>8.1f}s{'-':>9}{'-':>8}  {reason}")
             continue
 
-        actual = ffprobe_duration(wav)
+        actual = durations[sid] = ffprobe_duration(wav)
         total_audio += actual
         spare = planned - actual
         if st == "stale":
@@ -206,25 +285,64 @@ def report(storyboard: dict, status: dict[str, str]) -> bool:
             result = "tight"
         else:
             result = "fits"
-        print(f"{sid:<6}{planned:>8.1f}s{actual:>8.1f}s{spare:>7.1f}s  {result}  ({st})")
+        print(f"{sid:<6}{planned:>8.1f}s{actual:>8.1f}s{spare:>7.1f}s  {result}  ({st}, {template_of(meta)})")
 
     print(f"{'total':<6}{total_planned:>8.1f}s{total_audio:>8.1f}s")
-    return all_fit
+    return all_fit, durations
+
+
+def check_outliers(storyboard: dict, durations: dict[str, float]) -> list[str]:
+    """Warn about lines much slower per character than the rest; return their ids."""
+    rate = {}
+    for shot in storyboard["shots"]:
+        chars = speakable_chars(shot["narration"])
+        if shot["id"] in durations and chars:
+            rate[shot["id"]] = durations[shot["id"]] / chars
+    if len(rate) < 3:
+        return []  # too few lines to say what "normal" is
+
+    flagged = []
+    for sid, r in rate.items():
+        others = [v for k, v in rate.items() if k != sid]
+        avg = sum(others) / len(others)
+        if r > OUTLIER_RATIO * avg:
+            flagged.append(sid)
+            print(f"WARNING {sid}: {r:.3f} s/char is {r / avg:.1f}x the other lines' average ({avg:.3f} s/char). "
+                  f"The model may have spoken the style instruction aloud; listen to "
+                  f"{(NARRATION_DIR / f'{sid}.wav').relative_to(common.REPO_ROOT)} and regenerate with --only {sid}.")
+    return flagged
+
+
+def print_budget(when: str) -> None:
+    model = common.get_secret("GEMINI_TTS_MODEL")
+    used = common.requests_since_reset(model)
+    print(f"{when}: {used}/{DAILY_LIMIT} TTS requests reached Google since the last reset "
+          f"(midnight {common.QUOTA_TZ}). Next reset: {common.describe_next_reset()}.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate narration audio with Gemini TTS.")
     parser.add_argument("storyboard", nargs="?", default=str(validate.DEFAULT_STORYBOARD))
-    parser.add_argument("--force", action="store_true", help="regenerate every line, ignoring the cache")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--force", action="store_true", help="regenerate every line, ignoring the cache")
+    group.add_argument("--only", metavar="IDS",
+                       help="comma-separated shot ids to regenerate (e.g. s02,s06); other shots untouched")
     args = parser.parse_args()
 
     if not shutil.which("ffprobe"):
         sys.exit("error: ffprobe not found on PATH (install FFmpeg)")
 
     storyboard = load_storyboard(Path(args.storyboard))
-    print(f"Narration: {common.get_secret('GEMINI_TTS_MODEL')}, voice {VOICE}, style \"{STYLE}\"")
-    status = generate(storyboard, args.force)
-    ok = report(storyboard, status)
+    only = parse_only(args.only, storyboard)
+    print(f"Narration: {common.get_secret('GEMINI_TTS_MODEL')}, voice {VOICE}, "
+          f"prompt {PROMPT_VERSION}: {PROMPT_TEMPLATES[PROMPT_VERSION].splitlines()[0]!r}")
+    if only:
+        print(f"Regenerating only: {', '.join(sorted(only))}")
+    print_budget("Before")
+    status = generate(storyboard, args.force, only)
+    ok, durations = report(storyboard, status)
+    check_outliers(storyboard, durations)
+    print_budget("After")
     sys.exit(0 if ok else 1)
 
 

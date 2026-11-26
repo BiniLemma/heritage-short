@@ -3,8 +3,9 @@
 Usage:
     python pipeline/validate.py [path/to/storyboard.json]
 
-Defaults to storyboard.json in the repository root. Prints every problem
-found and exits with status 1 if the storyboard is invalid, 0 if it is valid.
+Defaults to storyboard.json in the repository root. Checks the schema, ids,
+narration/subtitle pairs, and that the film (shots + 3 s end card) is 60-90 s.
+Prints every problem found and exits with status 1 if the storyboard is invalid, 0 if it is valid.
 """
 
 import json
@@ -16,6 +17,10 @@ from jsonschema import Draft202012Validator
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "schema" / "storyboard.schema.json"
 DEFAULT_STORYBOARD = REPO_ROOT / "storyboard.json"
+
+END_CARD_S = 3.0  # "Made with AI" card added by assembly after the last shot (ETHICS.md)
+MIN_FILM_S = 60.0
+MAX_FILM_S = 90.0
 
 
 def load_json(path: Path) -> object:
@@ -88,6 +93,26 @@ def extra_checks(storyboard: dict) -> list[str]:
     return problems
 
 
+def film_length_s(storyboard: dict) -> float:
+    """Total film length: every shot plus the end card."""
+    return round(sum(s["duration_s"] for s in storyboard["shots"]) + END_CARD_S, 3)
+
+
+def length_checks(storyboard: dict) -> list[str]:
+    """Film length rule. Kept apart from extra_checks so the scripts that fix durations
+    (narration.py, fit_durations.py) still run on a storyboard that is too long or short."""
+    total = film_length_s(storyboard)
+    if MIN_FILM_S <= total <= MAX_FILM_S:
+        return []
+    shots = total - END_CARD_S
+    if total > MAX_FILM_S:
+        fix = f"cut {total - MAX_FILM_S:.1f}s"
+    else:
+        fix = f"add {MIN_FILM_S - total:.1f}s"
+    return [f"$.shots: film is {total:g}s ({shots:g}s of shots + {END_CARD_S:g}s end card), "
+            f"must be {MIN_FILM_S:g}-{MAX_FILM_S:g}s; {fix}"]
+
+
 def main() -> None:
     storyboard_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_STORYBOARD
     schema = load_json(SCHEMA_PATH)
@@ -96,7 +121,7 @@ def main() -> None:
 
     problems = schema_errors(storyboard, schema)
     if not problems:
-        problems = extra_checks(storyboard)
+        problems = extra_checks(storyboard) + length_checks(storyboard)
 
     if problems:
         print(f"INVALID: {storyboard_path} ({len(problems)} problem(s))", file=sys.stderr)
@@ -105,8 +130,9 @@ def main() -> None:
         sys.exit(1)
 
     shots = storyboard["shots"]
-    total = sum(s["duration_s"] for s in shots)
-    print(f"OK: {storyboard_path} - {len(shots)} shots, {total:g}s total")
+    total = film_length_s(storyboard)
+    print(f"OK: {storyboard_path} - {len(shots)} shots, {total - END_CARD_S:g}s + {END_CARD_S:g}s end card "
+          f"= {total:g}s film")
 
 
 if __name__ == "__main__":

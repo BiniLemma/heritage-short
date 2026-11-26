@@ -1,0 +1,9 @@
+{
+  "cache_key": "8684438e4df5240d",
+  "model": "gemini-3.8-flash-tts",
+  "text": "ከጎኑ የብረት ሳህኑ፣ የውሃ ጀሪካኑ፣ እና በጥርሱ ምልክቶች የተሞላው የሚወደው ክሮክስ ጫማ አሉ።",
+  "voice": "Kore",
+  "sample_rate": 24000,
+  "prompt_template": "v2",
+  "prompt": "Say in a warm, calm, unhurried voice:\n{text}"
+}

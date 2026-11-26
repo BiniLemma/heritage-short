@@ -306,16 +306,65 @@ def _short_quota_message(e: Exception) -> str | None:
 QUOTA_TZ = "America/Los_Angeles"  # Gemini daily quotas reset at midnight Pacific time
 
 
-def calls_today(model: str) -> int:
-    """Successful calls to `model` logged in runs.jsonl since the last daily quota reset.
+def quota_resets(now: datetime | None = None) -> tuple[datetime, datetime]:
+    """(last reset, next reset): the midnights in QUOTA_TZ around `now`, as aware datetimes.
 
-    An estimate: calls made outside this repository (other scripts, AI Studio) are not
-    seen, and Google's own count has been observed to differ by a request or two.
+    Built from calendar dates rather than "+24 h" so the 23- and 25-hour days at
+    daylight-saving changes come out right.
     """
+    from datetime import time as dtime, timedelta
     from zoneinfo import ZoneInfo
 
     tz = ZoneInfo(QUOTA_TZ)
-    reset = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = (now or datetime.now(timezone.utc)).astimezone(tz).date()
+    last = datetime.combine(today, dtime.min, tzinfo=tz)
+    nxt = datetime.combine(today + timedelta(days=1), dtime.min, tzinfo=tz)
+    return last, nxt
+
+
+def describe_next_reset(now: datetime | None = None) -> str:
+    """e.g. '11:00 on Thu 26 Nov local time (UTC+03:00), in 8h36m'."""
+    now = now or datetime.now(timezone.utc)
+    nxt = quota_resets(now)[1]
+    local = nxt.astimezone()  # this computer's time zone
+    left = int((nxt - now).total_seconds() // 60)
+    offset = local.strftime("%z")
+    return (f"{local:%H:%M} on {local:%a} {local.day} {local:%b} local time "
+            f"(UTC{offset[:3]}:{offset[3:]}), in {left // 60}h{left % 60:02d}m")
+
+
+# Errors raised before any bytes reached the provider: the connection was never made.
+_NOT_SENT = re.compile(
+    r"^(ConnectError|ConnectionError|ConnectTimeout|NewConnectionError|NameResolutionError|"
+    r"SSLError|ProxyError)\b|Failed to establish a new connection|getaddrinfo failed"
+)
+
+
+def reached_provider(record: dict) -> bool:
+    """Did this runs.jsonl record's request actually reach the provider?
+
+    ok -> yes. cached (or anything skipped) -> no. error -> yes if the provider answered
+    (any HTTP error, including 429 refusals, 5xx and server-side timeouts, or a reply we
+    could not use) or the request was sent and the wait timed out; no only if the
+    connection itself failed.
+    """
+    status = record.get("status")
+    if status == "ok":
+        return True
+    if status != "error":
+        return False
+    return not _NOT_SENT.search(record.get("error") or "")
+
+
+def requests_since_reset(model: str, now: datetime | None = None) -> int:
+    """Requests to `model` that reached the provider since the last midnight Pacific.
+
+    Counts refused and failed requests too (they reached Google, and may count against
+    its quota); skips cached lines and requests the script never sent. An estimate:
+    requests made outside this repository (other scripts, AI Studio) are not seen, and
+    Google's own count has been observed to differ by a few (FAILURES.md #9).
+    """
+    last_reset = quota_resets(now)[0]
     if not RUNS_LOG.exists():
         return 0
     count = 0
@@ -323,7 +372,8 @@ def calls_today(model: str) -> int:
         for line in f:
             try:
                 r = json.loads(line)
-                if r.get("model") == model and r.get("status") == "ok" and datetime.fromisoformat(r["timestamp"]) >= reset:
+                if (r.get("model") == model and reached_provider(r)
+                        and datetime.fromisoformat(r["timestamp"]) >= last_reset):
                     count += 1
             except (ValueError, KeyError, TypeError):
                 continue

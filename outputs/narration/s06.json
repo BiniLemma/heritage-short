@@ -1,0 +1,9 @@
+{
+  "cache_key": "ab9c37dd992d78bd",
+  "model": "gemini-3.8-flash-tts",
+  "text": "በከባድ ትንፋሽ፣ በጉጉት እያለቀሰ፣ ወደ እኔ ይጎተታል። ሰንሰለቱ በሲሚንቶው ላይ ይንኳኳል።",
+  "voice": "Kore",
+  "sample_rate": 24000,
+  "prompt_template": "v2",
+  "prompt": "Say in a warm, calm, unhurried voice:\n{text}"
+}
