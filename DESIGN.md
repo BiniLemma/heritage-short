@@ -10,8 +10,8 @@
 **Logline:** When his owner returns home from work in Addis Ababa, a five-year-old Swiss Shepherd mix named Jack turns an ordinary afternoon in the family yard into a joyful ritual of recognition and loyalty.
 
 ## Ideas considered
-1. [TODO: an idea you considered and why you dropped it]
-2. [TODO: a second idea and why you dropped it]
+1. **Jack's whole day, morning to night.** Dropped: too many scenes, times of day and lighting changes for 9 shots and 90 s. Every new location is another chance for the image model to draw Jack differently, and FLUX schnell can't be held to a seed.
+2. **Told from Jack's point of view.** Dropped: a dog narrating in first-person Amharic sounds like a cartoon, which works against the quiet, warm tone. Low dog's-eye shots also need a lot of camera movement, which the 2-second Wan clips can't give.
 3. **Chosen:** one moment, the evening homecoming, told by me in the first person. One place, one main character, a clear beginning (waiting), middle (the gate opens) and end (the reunion, Dad watching).
 
 ## Why each shot exists
